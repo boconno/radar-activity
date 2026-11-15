@@ -8,3 +8,10 @@ __pycache__/
 *.sqlite
 *.duckdb
 .DS_Store
+
+# TI-provided files (SDK, firmware binaries) are kept out of the repo for now
+/ti/
+/vendor/
+*.bin
+.pytest_cache/
+.ruff_cache/
