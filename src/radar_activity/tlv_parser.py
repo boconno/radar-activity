@@ -59,6 +59,9 @@ assert FRAME_HEADER_LEN == 40
 TLV_HEADER_STRUCT = struct.Struct("<II")  # type, length (payload bytes only)
 TLV_HEADER_LEN = TLV_HEADER_STRUCT.size  # == 8
 
+PACKET_ALIGN = 32  # OOB demo pads total_packet_len to a multiple of this
+MAX_FRAME_LEN = 1 << 16  # sanity cap on total_packet_len when resyncing a stream
+
 TLV_DETECTED_POINTS = 1
 POINT_STRUCT = struct.Struct("<4f")  # x, y, z, velocity
 POINT_LEN = POINT_STRUCT.size  # == 16
@@ -191,7 +194,7 @@ class FrameStream:
     ``corrupt_frames`` count what was discarded.
     """
 
-    def __init__(self, header_len: int = FRAME_HEADER_LEN, max_frame_len: int = 1 << 16):
+    def __init__(self, header_len: int = FRAME_HEADER_LEN, max_frame_len: int = MAX_FRAME_LEN):
         _check_header_len(header_len)
         self.header_len = header_len
         self.max_frame_len = max_frame_len

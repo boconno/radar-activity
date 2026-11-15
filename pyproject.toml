@@ -7,7 +7,12 @@ authors = [
     { name = "boconno", email = "40578009+boconno@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "pyserial>=3.5",
+]
+
+[project.scripts]
+radar = "radar_activity.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

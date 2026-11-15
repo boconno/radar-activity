@@ -1,0 +1,235 @@
+"""Read the radar's data UART: live frame statistics and header-length inspection."""
+
+from __future__ import annotations
+
+import struct
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import BinaryIO, Protocol
+
+from radar_activity.tlv_parser import (
+    FRAME_HEADER_LEN,
+    MAGIC_WORD,
+    MAX_FRAME_LEN,
+    PACKET_ALIGN,
+    TLV_DETECTED_POINTS,
+    TLV_HEADER_LEN,
+    Frame,
+    FrameError,
+    FrameStream,
+    parse_frame,
+)
+
+DATA_BAUD = 921600
+READ_SIZE = 4096
+INSPECT_HEADER_LENS = (40, 44)
+
+# Fixed offsets in the header. These are the same whichever header length is right.
+_OFF_TOTAL_LEN = 12
+_OFF_NUM_TLVS = 32
+
+Clock = Callable[[], float]
+Out = Callable[[str], None]
+
+
+class ReadablePort(Protocol):
+    def read(self, size: int = 1) -> bytes: ...
+
+
+def _read_chunk(port: ReadablePort) -> bytes:
+    waiting = getattr(port, "in_waiting", 0)
+    return port.read(min(waiting, MAX_FRAME_LEN) if waiting else READ_SIZE)
+
+
+def has_points_tlv(frame: Frame) -> bool:
+    return any(t.type == TLV_DETECTED_POINTS for t in frame.tlvs)
+
+
+@dataclass
+class CaptureStats:
+    bytes_read: int = 0
+    frames: int = 0
+    points: int = 0
+    no_points_tlv: int = 0  # frames with no type-1 TLV at all
+    missing_points_tlv: int = 0  # ...of which the header claims num_detected_obj > 0
+    dropped_bytes: int = 0
+    corrupt_frames: int = 0
+
+    def summary(self) -> str:
+        return (
+            f"{self.frames} frames, {self.points} points, {self.bytes_read} bytes | "
+            f"no points TLV: {self.no_points_tlv} "
+            f"({self.missing_points_tlv} with num_detected_obj > 0) | "
+            f"corrupt: {self.corrupt_frames}, dropped bytes: {self.dropped_bytes}"
+        )
+
+
+def run_capture(
+    port: ReadablePort,
+    *,
+    duration: float | None = None,
+    max_frames: int | None = None,
+    header_len: int = FRAME_HEADER_LEN,
+    save_file: BinaryIO | None = None,
+    report_interval: float = 1.0,
+    out: Out = print,
+    clock: Clock = time.monotonic,
+) -> CaptureStats:
+    """Read frames until ``duration`` seconds, ``max_frames``, or Ctrl-C."""
+    stream = FrameStream(header_len=header_len)
+    stats = CaptureStats()
+    start = last_report = clock()
+    frames_at_report = points_at_report = 0
+    warned = False
+    try:
+        while True:
+            now = clock()
+            if duration is not None and now - start >= duration:
+                break
+            if max_frames is not None and stats.frames >= max_frames:
+                break
+            chunk = _read_chunk(port)
+            if chunk:
+                stats.bytes_read += len(chunk)
+                if save_file is not None:
+                    save_file.write(chunk)
+                for frame in stream.feed(chunk):
+                    stats.frames += 1
+                    stats.points += len(frame.points)
+                    if not has_points_tlv(frame):
+                        stats.no_points_tlv += 1
+                        if frame.header.num_detected_obj > 0:
+                            stats.missing_points_tlv += 1
+                            if not warned:
+                                out(
+                                    f"WARNING: frame {frame.header.frame_number} header "
+                                    f"reports {frame.header.num_detected_obj} points but "
+                                    "has no points TLV (is point output disabled in the "
+                                    "cfg?). Further occurrences are counted below."
+                                )
+                                warned = True
+            stats.dropped_bytes = stream.dropped_bytes
+            stats.corrupt_frames = stream.corrupt_frames
+            if now - last_report >= report_interval:
+                dt = now - last_report
+                fps = (stats.frames - frames_at_report) / dt
+                pps = (stats.points - points_at_report) / dt
+                out(f"{fps:6.1f} frames/s {pps:8.1f} points/s | {stats.summary()}")
+                last_report, frames_at_report, points_at_report = now, stats.frames, stats.points
+    except KeyboardInterrupt:
+        pass
+    out(f"done: {stats.summary()}")
+    return stats
+
+
+# --- header-length inspection ----------------------------------------------
+
+
+def split_frames(buf: bytes, max_frames: int | None = None) -> list[bytes]:
+    """Cut complete frames out of ``buf`` using the magic word and total_packet_len.
+
+    total_packet_len sits at a fixed offset, so this does not depend on the
+    header length under test.
+    """
+    frames: list[bytes] = []
+    pos = 0
+    while max_frames is None or len(frames) < max_frames:
+        i = buf.find(MAGIC_WORD, pos)
+        if i < 0 or i + _OFF_TOTAL_LEN + 4 > len(buf):
+            break
+        (total,) = struct.unpack_from("<I", buf, i + _OFF_TOTAL_LEN)
+        if not FRAME_HEADER_LEN <= total <= MAX_FRAME_LEN:
+            pos = i + 1
+            continue
+        if i + total > len(buf):
+            break
+        frames.append(bytes(buf[i : i + total]))
+        pos = i + total
+    return frames
+
+
+def check_frame(raw: bytes, header_len: int) -> str | None:
+    """Return None if ``raw`` parses cleanly with ``header_len``, else the reason."""
+    try:
+        frame = parse_frame(raw, header_len=header_len)
+    except FrameError as e:
+        return f"{type(e).__name__}: {e}"
+    if any(t.type == 0 for t in frame.tlvs):
+        return "TLV type 0 (likely misaligned)"
+    if frame.header.num_detected_obj > 0 and not has_points_tlv(frame):
+        return f"num_detected_obj={frame.header.num_detected_obj} but no points TLV"
+    used = header_len + sum(TLV_HEADER_LEN + len(t.payload) for t in frame.tlvs)
+    trailing = frame.header.total_packet_len - used
+    if trailing >= PACKET_ALIGN:
+        return f"{trailing} trailing bytes after TLVs (expected < {PACKET_ALIGN} padding)"
+    return None
+
+
+@dataclass
+class InspectReport:
+    frames: int
+    informative: int  # frames with num_tlvs > 0; empty frames fit any header length
+    clean: dict[int, int] = field(default_factory=dict)
+    first_error: dict[int, str] = field(default_factory=dict)
+    verdict: int | None = None
+
+    def lines(self) -> list[str]:
+        out = [f"inspected {self.frames} frames ({self.informative} with TLVs)"]
+        for n, ok in self.clean.items():
+            line = f"  header_len={n}: {ok}/{self.informative} parse cleanly"
+            if n in self.first_error:
+                line += f"; first failure: {self.first_error[n]}"
+            out.append(line)
+        if self.frames == 0:
+            out.append("verdict: no complete frames received (is the radar running?)")
+        elif self.verdict is not None:
+            out.append(f"verdict: header_len={self.verdict} parses cleanly")
+        else:
+            out.append("verdict: inconclusive (need frames with TLVs that fit exactly one length)")
+        return out
+
+
+def inspect_frames(
+    frames: list[bytes], header_lens: tuple[int, ...] = INSPECT_HEADER_LENS
+) -> InspectReport:
+    informative = [f for f in frames if struct.unpack_from("<I", f, _OFF_NUM_TLVS)[0] > 0]
+    report = InspectReport(frames=len(frames), informative=len(informative))
+    for n in header_lens:
+        report.clean[n] = 0
+        for raw in informative:
+            reason = check_frame(raw, n)
+            if reason is None:
+                report.clean[n] += 1
+            else:
+                report.first_error.setdefault(n, reason)
+    if informative:
+        winners = [n for n, ok in report.clean.items() if ok == len(informative)]
+        others_clean = sum(ok for n, ok in report.clean.items() if n not in winners)
+        if len(winners) == 1 and others_clean == 0:
+            report.verdict = winners[0]
+    return report
+
+
+def run_inspect(
+    port: ReadablePort,
+    *,
+    num_frames: int = 10,
+    timeout: float = 10.0,
+    save_file: BinaryIO | None = None,
+    out: Out = print,
+    clock: Clock = time.monotonic,
+) -> InspectReport:
+    """Collect the first ``num_frames`` frames (or until timeout) and inspect them."""
+    buf = bytearray()
+    deadline = clock() + timeout
+    while clock() < deadline and len(split_frames(buf, num_frames)) < num_frames:
+        chunk = _read_chunk(port)
+        if chunk:
+            buf += chunk
+            if save_file is not None:
+                save_file.write(chunk)
+    report = inspect_frames(split_frames(bytes(buf), num_frames))
+    for line in report.lines():
+        out(line)
+    return report

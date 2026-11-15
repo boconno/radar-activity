@@ -1,8 +1,15 @@
 # radar-activity
 
 Python tools for reading a TI IWR6843AOP radar running TI's out-of-box (OOB)
-demo. So far this is a parser for the demo's UART output frames and a fake
-radar that produces synthetic frames for tests. Nothing here opens a serial port yet.
+demo. It includes:
+
+- a parser for the demo's UART output frames
+- a config sender for the CLI port, with a duty-cycle safety check
+- a capture tool for the data port
+- a fake radar that produces synthetic frames for tests
+
+Nothing opens a serial port unless you pass `--port` explicitly. There is no
+default device path.
 
 ## Setup
 
@@ -21,9 +28,79 @@ uv run ruff format --check .
 src/radar_activity/
   tlv_parser.py   # frame/TLV parser and FrameStream (resyncing byte-stream reader)
   fake_radar.py   # synthetic frame builder and FakeRadar generator
+  cli_config.py   # .cfg parsing and the CLI-port command/reply protocol
+  duty_cycle.py   # transmit duty-cycle ESTIMATE from profileCfg/chirpCfg/frameCfg
+  capture.py      # data-port capture stats and header-length inspection
+  cli.py          # the `radar` command
 tests/
-  test_tlv_parser.py
+  fakes.py        # fake CLI/data ports and a fake clock (no real devices)
+  test_*.py
 ```
+
+## Usage
+
+The IWR6843AOP enumerates as two serial ports: the CLI (config) port at
+115200 baud and the data port at 921600 baud. Check which one is which on your
+machine before you pass them in.
+
+### Sending a config
+
+```sh
+uv run radar send-config my.cfg --dry-run          # print what would be sent; no port opened
+uv run radar send-config my.cfg --port <CLI port>  # send it
+```
+
+- Lines starting with `%` are comments. Blank lines are skipped.
+- After each command, the sender waits for `Done` or an error line, for up to
+  `--timeout` seconds (default 2). It stops at the first error or timeout and
+  exits with status 1.
+- `--terminator` sets the line ending. The default is `\n`. Escapes are
+  accepted, e.g. `--terminator '\r\n'`.
+- Lines containing `error`, `not recognized`, `invalid usage` or `exception`
+  (case-insensitive) count as errors. Other lines before `Done`, such as
+  `Ignored: Sensor is already stopped`, are printed but don't stop the run.
+
+**Duty-cycle check.** This runs before anything is sent, including on
+`--dry-run`. It is an estimate, not a regulatory or thermal calculation:
+
+```
+duty ~= numLoops * sum over the frame's chirps of (idleTime + idleTimeVar + rampEndTime)
+        / framePeriodicity
+```
+
+- Idle time is counted as active, so the estimate errs high. A ramp-only
+  figure is printed alongside it.
+- TX antenna count and output power are ignored.
+- Above 50%, the sender refuses with exit status 2 unless you pass `--force`.
+- It also refuses if it can't estimate: `advancedFrameCfg`, a missing
+  `frameCfg`, chirp indices no `chirpCfg` covers, or argument counts that
+  don't match the SDK 3.x CLI (`profileCfg` 14, `chirpCfg` 8, `frameCfg` 7).
+- A cfg with none of those commands (e.g. just `sensorStop`) passes.
+
+### Capturing
+
+```sh
+uv run radar capture --port <data port>                 # frames/s and points/s, Ctrl-C to stop
+uv run radar capture --port <data port> --duration 30 --save
+uv run radar capture --port <data port> --inspect       # check header length 40 vs 44
+```
+
+- `--save` writes raw bytes to `data/raw/capture-YYYYmmdd-HHMMSS.bin`. Use
+  `--save-dir` to write somewhere else.
+- **Frames with no points TLV** are counted. A frame with no detections
+  legitimately has no type-1 TLV. A frame whose header reports
+  `num_detected_obj > 0` but has no points TLV is counted separately, and the
+  first one prints a warning. That usually means point output is disabled in
+  the cfg.
+- `--inspect` collects the first `--inspect-frames` frames (default 10). Each
+  one is cut out using `total_packet_len`, which sits at a fixed offset
+  either way, and parsed with header length 40 and with 44.
+  - A length counts as clean if the frame parses, no TLV has type 0, the
+    point count matches, and fewer than 32 bytes are left after the TLVs.
+  - Frames with no TLVs fit either length, so they're excluded from the
+    verdict.
+  - The exit status is 0 only if exactly one length parses every frame that
+    has TLVs.
 
 ## Frame format
 
@@ -56,7 +133,9 @@ float32s, x, y, z (m) and velocity (m/s). Other TLV types are kept as raw
 
 ### Verifying the header size
 
-All parse functions take a `header_len=` override, so you can compare both
+The quickest check is `radar capture --port <data port> --inspect` (see
+above). To check by hand, use the `header_len=` override that every parse
+function takes, so you can compare both
 values on one real frame without editing code:
 
 ```python

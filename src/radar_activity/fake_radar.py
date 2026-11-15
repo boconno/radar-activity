@@ -14,6 +14,7 @@ from radar_activity.tlv_parser import (
     _HEADER_STRUCT,
     FRAME_HEADER_LEN,
     MAGIC_WORD,
+    PACKET_ALIGN,
     POINT_STRUCT,
     TLV_DETECTED_POINTS,
     TLV_HEADER_STRUCT,
@@ -23,7 +24,6 @@ from radar_activity.tlv_parser import (
 
 DEFAULT_VERSION = 0x03060000  # SDK 3.6.0.0, illustrative only
 DEFAULT_PLATFORM = 0x000A6843
-PACKET_ALIGN = 32  # OOB demo pads frames to a multiple of 32 bytes
 
 
 def encode_tlv(tlv_type: int, payload: bytes) -> bytes:
