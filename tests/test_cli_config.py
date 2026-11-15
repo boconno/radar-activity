@@ -1,6 +1,6 @@
 import pytest
 import serial
-from fakes import PROMPT, FakeCliPort, FakeClock, done_reply
+from fakes import PROMPT, FakeCliPort, FakeClock, done_reply, echo_done_reply
 
 from radar_activity.cli_config import (
     CommandFailed,
@@ -29,6 +29,22 @@ def test_send_config_success():
     assert replies == [(c, ["Done"]) for c in COMMANDS]
 
 
+def test_output_lines_before_done():
+    port = FakeCliPort(lambda line: b"some output\r\nmore output\r\nDone\r\n" + PROMPT)
+    replies = []
+    send_config(
+        port, ["dummyA"], clock=FakeClock(), on_reply=lambda c, lines: replies.append(lines)
+    )
+    assert replies == [["some output", "more output", "Done"]]
+
+
+def test_echoed_command_is_tolerated():
+    port = FakeCliPort(echo_done_reply)
+    replies = []
+    send_config(port, COMMANDS, clock=FakeClock(), on_reply=lambda c, lines: replies.append(lines))
+    assert replies == [["Done"]] * len(COMMANDS)
+
+
 def test_custom_terminator():
     port = FakeCliPort(terminator="\r\n")
     send_config(port, COMMANDS, terminator="\r\n", clock=FakeClock())
@@ -50,7 +66,7 @@ def test_done_split_across_reads():
 def test_stops_on_first_error():
     def responder(line):
         if line == "dummyB":
-            return b"dummyB\r\nError -1\r\n" + PROMPT
+            return b"Error -1\r\n" + PROMPT
         return done_reply(line)
 
     port = FakeCliPort(responder)

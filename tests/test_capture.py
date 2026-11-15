@@ -4,13 +4,14 @@ from fakes import FakeClock, FakeDataPort, chunked
 
 from radar_activity.capture import (
     check_frame,
+    inspect_capture,
     inspect_frames,
     run_capture,
     run_inspect,
     split_frames,
 )
 from radar_activity.fake_radar import FakeRadar, build_frame
-from radar_activity.tlv_parser import DetectedPoint
+from radar_activity.tlv_parser import DetectedPoint, Tlv
 
 POINTS = [DetectedPoint(1.0, 2.0, 0.5, -0.25), DetectedPoint(-1.5, 3.0, 0.0, 1.0)]
 OFF_NUM_OBJ = 28
@@ -113,3 +114,52 @@ def test_run_inspect_reads_until_enough_frames():
 def test_run_inspect_timeout_with_no_data():
     report = run_inspect(FakeDataPort([]), timeout=1.0, clock=FakeClock(0.1), out=lambda s: None)
     assert report.frames == 0 and report.verdict is None
+
+
+# --- inspect_capture (offline) ----------------------------------------------
+
+
+def test_inspect_capture_stats():
+    data, frames = stream_bytes(25)
+    report = inspect_capture(b"\xffjunk" + data)
+    assert report.header_test.verdict == 40
+    assert report.header_len == 40 and "verdict" in report.header_len_source
+    assert report.frames == 25
+    assert report.points_per_frame == [len(p) for _, p in frames]
+    assert report.tlv_types[1] == sum(1 for _, p in frames if p)
+    assert report.no_points_tlv == sum(1 for _, p in frames if not p)
+    assert report.missing_points_tlv == []
+    assert report.dropped_bytes == 5
+    text = "\n".join(report.lines())
+    assert "TLV types seen" in text and "points per frame: min" in text
+
+
+def test_inspect_capture_uses_44_verdict():
+    data, frames = stream_bytes(10, header_len=44)
+    report = inspect_capture(data)
+    assert report.header_len == 44
+    assert report.points_per_frame == [len(p) for _, p in frames]
+
+
+def test_inspect_capture_reports_missing_points_tlv():
+    bad = bytearray(build_frame(7, [], [Tlv(6, b"\x00" * 8)]))
+    struct.pack_into("<I", bad, OFF_NUM_OBJ, 2)  # header claims 2 points, no TLV 1
+    data = build_frame(6, POINTS) + bytes(bad) + build_frame(8, POINTS)
+    report = inspect_capture(data)
+    assert report.frames == 3
+    assert report.missing_points_tlv == [7]
+    assert report.tlv_types == {1: 2, 6: 1}
+    assert "frame numbers: 7" in report.lines()[-1]
+
+
+def test_inspect_capture_header_len_override():
+    data, _ = stream_bytes(5)
+    report = inspect_capture(data, header_len=44)
+    assert report.header_len == 44 and report.header_len_source == "--header-len"
+
+
+def test_inspect_capture_empty():
+    report = inspect_capture(b"")
+    assert report.frames == 0
+    assert report.header_len_source.startswith("default")
+    assert "no complete frames" in "\n".join(report.lines())

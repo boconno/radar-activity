@@ -1,7 +1,9 @@
 """Send a TI mmWave .cfg file to the radar's CLI (config) UART.
 
-The OOB demo CLI echoes each command, then prints ``Done`` on success or an
-error line, then a ``mmwDemo:/>`` prompt with no newline. We send one command,
+Observed on a real IWR6843AOP: after a command the firmware prints the
+command's output (if any), then ``Done``, then the prompt ``mmwDemo:/>`` with
+no newline. Errors print an error line instead of ``Done``. Do not assume the
+typed command is echoed; if it is, the echo is skipped. We send one command,
 read lines until ``Done`` or an error line, and stop at the first failure.
 """
 
@@ -106,7 +108,7 @@ def send_command(
             raise CommandTimeout(command, lines, f"no {DONE!r} within {timeout}s")
         text = _normalise(_PROMPT_RE.sub("", line))
         if not text or text == _normalise(command):
-            continue  # blank line or the CLI's echo of our command
+            continue  # blank line, or an echo of our command if the CLI sends one
         lines.append(text)
         if text == DONE:
             return lines

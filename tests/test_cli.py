@@ -105,3 +105,43 @@ def test_capture_uses_data_baud(capsys):
 
     assert main(["capture", "--port", "fake", "--duration", "0.05"], open_port=open_port) == 0
     assert opened == [921600]
+
+
+def test_inspect_reads_only_the_given_file(tmp_path, monkeypatch, capsys):
+    import builtins
+    import io
+    import pathlib
+
+    data = b"".join(raw for raw, _ in FakeRadar(seed=8).frames(15))
+    capture = tmp_path / "cap.bin"
+    capture.write_bytes(data)
+    (tmp_path / "other.bin").write_bytes(b"must not be read")
+
+    opened = set()
+    real_open, real_path_open = io.open, pathlib.Path.open
+
+    def tracking_open(file, *a, **kw):
+        opened.add(str(file))
+        return real_open(file, *a, **kw)
+
+    def tracking_path_open(self, *a, **kw):
+        opened.add(str(self))
+        return real_path_open(self, *a, **kw)
+
+    monkeypatch.setattr(io, "open", tracking_open)
+    monkeypatch.setattr(builtins, "open", tracking_open)
+    monkeypatch.setattr(pathlib.Path, "open", tracking_path_open)
+
+    assert main(["inspect", str(capture)], open_port=no_port) == 0
+    monkeypatch.undo()
+    assert opened == {str(capture)}
+    out = capsys.readouterr().out
+    assert "verdict: header_len=40" in out
+    assert "TLV types seen" in out
+    assert "frames whose header reports points but have no points TLV: 0" in out
+
+
+def test_inspect_inconclusive_exit_code(tmp_path):
+    capture = tmp_path / "empty.bin"
+    capture.write_bytes(b"")
+    assert main(["inspect", str(capture)], open_port=no_port) == 1

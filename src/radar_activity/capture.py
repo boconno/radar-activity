@@ -1,9 +1,10 @@
-"""Read the radar's data UART: live frame statistics and header-length inspection."""
+"""Read the radar's data UART (live stats, header-length inspection) and inspect saved captures."""
 
 from __future__ import annotations
 
 import struct
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import BinaryIO, Protocol
@@ -232,4 +233,79 @@ def run_inspect(
     report = inspect_frames(split_frames(bytes(buf), num_frames))
     for line in report.lines():
         out(line)
+    return report
+
+
+# --- offline inspection of a saved capture -----------------------------------
+
+
+@dataclass
+class CaptureFileReport:
+    size: int
+    header_test: InspectReport
+    header_len: int  # length used for the stats below
+    header_len_source: str
+    frames: int = 0
+    tlv_types: Counter[int] = field(default_factory=Counter)
+    points_per_frame: list[int] = field(default_factory=list)
+    no_points_tlv: int = 0
+    missing_points_tlv: list[int] = field(default_factory=list)  # frame numbers
+    corrupt_frames: int = 0
+    dropped_bytes: int = 0
+
+    def lines(self) -> list[str]:
+        out = [f"{self.size} bytes", "header length test (40 vs 44):"]
+        out += ["  " + line for line in self.header_test.lines()]
+        out.append(f"stats below use header_len={self.header_len} ({self.header_len_source})")
+        out.append(
+            f"frames parsed: {self.frames} (corrupt: {self.corrupt_frames}, "
+            f"dropped bytes: {self.dropped_bytes})"
+        )
+        types = ", ".join(f"{t}: {n}" for t, n in sorted(self.tlv_types.items())) or "none"
+        out.append(f"TLV types seen (type: frames containing it): {types}")
+        if self.points_per_frame:
+            p = self.points_per_frame
+            zero = sum(1 for n in p if n == 0)
+            out.append(
+                f"points per frame: min {min(p)}, mean {sum(p) / len(p):.1f}, max {max(p)}; "
+                f"{zero} frames with 0 points"
+            )
+        out.append(f"frames with no points TLV: {self.no_points_tlv}")
+        missing = self.missing_points_tlv
+        line = f"frames whose header reports points but have no points TLV: {len(missing)}"
+        if missing:
+            shown = ", ".join(map(str, missing[:10])) + (" ..." if len(missing) > 10 else "")
+            line += f" (frame numbers: {shown})"
+        out.append(line)
+        return out
+
+
+def inspect_capture(data: bytes, header_len: int | None = None) -> CaptureFileReport:
+    """Analyse raw captured bytes. Doesn't do any I/O.
+
+    Uses ``header_len`` for the stats if given, otherwise the header test's
+    verdict, otherwise FRAME_HEADER_LEN.
+    """
+    header_test = inspect_frames(split_frames(data))
+    if header_len is not None:
+        used, source = header_len, "--header-len"
+    elif header_test.verdict is not None:
+        used, source = header_test.verdict, "header test verdict"
+    else:
+        used, source = FRAME_HEADER_LEN, "default; header test inconclusive"
+
+    report = CaptureFileReport(
+        size=len(data), header_test=header_test, header_len=used, header_len_source=source
+    )
+    stream = FrameStream(header_len=used)
+    for frame in stream.feed(data):
+        report.frames += 1
+        report.tlv_types.update({t.type for t in frame.tlvs})
+        report.points_per_frame.append(len(frame.points))
+        if not has_points_tlv(frame):
+            report.no_points_tlv += 1
+            if frame.header.num_detected_obj > 0:
+                report.missing_points_tlv.append(frame.header.frame_number)
+    report.corrupt_frames = stream.corrupt_frames
+    report.dropped_bytes = stream.dropped_bytes
     return report

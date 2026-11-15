@@ -102,6 +102,32 @@ uv run radar capture --port <data port> --inspect       # check header length 40
   - The exit status is 0 only if exactly one length parses every frame that
     has TLVs.
 
+### Inspecting a saved capture offline
+
+```sh
+uv run radar inspect data/raw/capture-20261115-120000.bin
+uv run radar inspect <file.bin> --header-len 44     # force the length used for stats
+```
+
+This reads only the file you name. It doesn't need the radar, and it opens no
+port. It reports:
+
+- the 40 vs 44 header-length test, as in `capture --inspect`, run on every frame in the file
+- which TLV types appear, and in how many frames
+- points per frame: min, mean, max, and how many frames had 0 points
+- frames with no points TLV, and the frame numbers of frames whose header
+  reports `num_detected_obj > 0` but have no points TLV
+
+The stats use `--header-len` if you give it. Otherwise they use the header
+test's verdict, or 40 if the test is inconclusive. The exit status is 0 only
+when the header test reaches a verdict.
+
+## CLI reply format (observed)
+
+On the real board, each command produces its output (if any), then `Done`,
+then the prompt `mmwDemo:/>` with no trailing newline. The typed command was
+not echoed back. The sender doesn't need an echo, but it tolerates one.
+
 ## Frame format
 
 All integers are little-endian.

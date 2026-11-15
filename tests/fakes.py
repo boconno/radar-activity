@@ -8,8 +8,13 @@ PROMPT = b"mmwDemo:/>"
 
 
 def done_reply(line: str) -> bytes:
-    """Mimic the OOB CLI: echo, newline, Done, prompt (prompt has no newline)."""
-    return line.encode() + b"\r\nDone\r\n" + PROMPT
+    """Mimic the observed OOB CLI: Done, then the prompt (no newline, no echo)."""
+    return b"Done\r\n" + PROMPT
+
+
+def echo_done_reply(line: str) -> bytes:
+    """A CLI variant that echoes the command first; the sender must tolerate it."""
+    return line.encode() + b"\r\n" + done_reply(line)
 
 
 class FakeCliPort:

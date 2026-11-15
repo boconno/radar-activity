@@ -1,4 +1,4 @@
-"""``radar`` command line: ``radar send-config`` and ``radar capture``.
+"""``radar`` command line: ``send-config``, ``capture`` and ``inspect``.
 
 No port is opened unless you pass ``--port`` explicitly. There is no default
 device path. ``--port`` accepts anything pyserial's ``serial_for_url`` does,
@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from radar_activity.capture import DATA_BAUD, run_capture, run_inspect
+from radar_activity.capture import DATA_BAUD, inspect_capture, run_capture, run_inspect
 from radar_activity.cli_config import (
     CLI_BAUD,
     DEFAULT_TERMINATOR,
@@ -71,6 +71,14 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--inspect", action="store_true", help="try header lengths 40 and 44, then exit")
     c.add_argument("--inspect-frames", type=int, default=10)
     c.add_argument("--inspect-timeout", type=float, default=10.0)
+
+    i = sub.add_parser("inspect", help="analyse a saved raw capture offline (reads only FILE)")
+    i.add_argument("file", type=Path)
+    i.add_argument(
+        "--header-len",
+        type=int,
+        help="header length for the stats (default: the 40/44 test's verdict, else 40)",
+    )
     return p
 
 
@@ -132,10 +140,21 @@ def cmd_capture(args: argparse.Namespace, open_port: OpenPort) -> int:
         port.close()
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    data = args.file.read_bytes()  # the only file this command reads
+    report = inspect_capture(data, header_len=args.header_len)
+    print(f"{args.file}:")
+    for line in report.lines():
+        print(line)
+    return 0 if report.header_test.verdict is not None else 1
+
+
 def main(argv: list[str] | None = None, open_port: OpenPort = open_serial) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "send-config":
         return cmd_send_config(args, open_port)
+    if args.command == "inspect":
+        return cmd_inspect(args)
     return cmd_capture(args, open_port)
 
 
