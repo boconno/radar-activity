@@ -11,8 +11,10 @@ This is a pre-flight sanity check, not a regulatory or thermal calculation.
 Idle time is counted as active, which overstates the TX-on time (so the
 check errs on the side of refusing). A ramp-only figure is reported too. TX
 antenna count and power are ignored. Anything the estimator cannot model
-(advancedFrameCfg, missing or malformed commands) raises DutyCycleError, and
-the caller refuses unless forced.
+(advFrameCfg/advancedFrameCfg, subFrameCfg, contModeCfg, missing or malformed
+commands) raises DutyCycleError, and the caller refuses unless forced.
+contModeCfg is continuous-wave mode, which this frame-based formula can't
+bound.
 
 Argument positions follow the TI mmWave SDK 3.x CLI:
     profileCfg  id startFreq idleTime adcStartTime rampEndTime ... (14 args)
@@ -32,7 +34,9 @@ MAX_DUTY_CYCLE = 0.5
 PROFILE_ARGS = 14
 CHIRP_ARGS = 8
 FRAME_ARGS = 7
-UNSUPPORTED = ("advancedFrameCfg", "subFrameCfg")
+# advFrameCfg is this firmware's spelling (from its help output); the longer
+# name is kept in case other SDK versions use it.
+UNSUPPORTED = ("advFrameCfg", "advancedFrameCfg", "subFrameCfg", "contModeCfg")
 
 
 class DutyCycleError(ValueError):

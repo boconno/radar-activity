@@ -78,7 +78,10 @@ def test_no_radar_commands_returns_none():
         ([profile(0, 10, 40), chirp(0, 0, 0), frame(0, 0, 0, 10)], "numLoops"),
         (["profileCfg 0 1 2", chirp(0, 0, 0), frame(0, 0, 1, 10)], "expects 14"),
         ([profile(0, "x", 40), chirp(0, 0, 0), frame(0, 0, 1, 10)], "non-numeric"),
+        (["advFrameCfg 1 0 0 1 0"], "advFrameCfg is not supported"),
         (["advancedFrameCfg 1 0 0 1 0"], "not supported"),
+        (["subFrameCfg 0 0 0 1 1 100 0 1 1 0"], "not supported"),
+        (["contModeCfg 60 0 0 0 0 0 0 30 0 0 0"], "contModeCfg is not supported"),
     ],
 )
 def test_cannot_estimate(cmds, match):
@@ -112,6 +115,12 @@ def test_check_refuses_when_unestimable_unless_forced():
         "cannot estimate duty cycle: profileCfg/chirpCfg present but no frameCfg",
     )
     assert check_duty_cycle(cmds, force=True)[0]
+
+
+def test_contmode_alone_is_refused_unless_forced():
+    # Previously this would have passed as "nothing to estimate".
+    assert not check_duty_cycle(["contModeCfg 0"])[0]
+    assert check_duty_cycle(["contModeCfg 0"], force=True)[0]
 
 
 def test_check_allows_config_without_radar_commands():

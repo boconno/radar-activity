@@ -8,13 +8,19 @@ PROMPT = b"mmwDemo:/>"
 
 
 def done_reply(line: str) -> bytes:
-    """Mimic the observed OOB CLI: Done, then the prompt (no newline, no echo)."""
+    """Default: echo, Done, then the prompt (no newline). See docs/observed_board.md."""
+    return line.encode() + b"\r\n" + no_echo_done_reply(line)
+
+
+def no_echo_done_reply(line: str) -> bytes:
+    """Variant without the echo; the sender must not depend on the echo."""
     return b"Done\r\n" + PROMPT
 
 
-def echo_done_reply(line: str) -> bytes:
-    """A CLI variant that echoes the command first; the sender must tolerate it."""
-    return line.encode() + b"\r\n" + done_reply(line)
+def not_recognized_reply(line: str, echo: bool = True) -> bytes:
+    """The observed unknown-command reply: error line, then prompt, NO Done."""
+    head = line.encode() + b"\r\n" if echo else b""
+    return head + f"'{line}' is not recognized as a CLI command\r\n".encode() + PROMPT
 
 
 class FakeCliPort:

@@ -1,10 +1,16 @@
 """Send a TI mmWave .cfg file to the radar's CLI (config) UART.
 
-Observed on a real IWR6843AOP: after a command the firmware prints the
-command's output (if any), then ``Done``, then the prompt ``mmwDemo:/>`` with
-no newline. Errors print an error line instead of ``Done``. Do not assume the
-typed command is echoed; if it is, the echo is skipped. We send one command,
-read lines until ``Done`` or an error line, and stop at the first failure.
+Observed on a real IWR6843AOP (see docs/observed_board.md):
+
+- success: the command's output (if any), then ``Done``, then the prompt
+  ``mmwDemo:/>`` with no newline
+- unknown command: ``'<cmd>' is not recognized as a CLI command``, then the
+  prompt. There is NO ``Done`` after an error.
+- the board probably echoes the typed command (it appeared after the prompt
+  with local echo off). The echo is skipped if present, but never required.
+
+We send one command, read lines until ``Done`` or an error line, and stop at
+the first failure.
 """
 
 from __future__ import annotations
@@ -20,7 +26,52 @@ DEFAULT_TIMEOUT_S = 2.0
 
 DONE = "Done"
 # Matched case-insensitively anywhere in a reply line.
-ERROR_MARKERS = ("error", "not recognized", "invalid usage", "exception")
+OBSERVED_ERROR_MARKERS = ("not recognized",)  # seen on the real board
+GUESSED_ERROR_MARKERS = ("error", "invalid usage", "exception")  # not yet observed
+ERROR_MARKERS = OBSERVED_ERROR_MARKERS + GUESSED_ERROR_MARKERS
+
+# Command names listed by this firmware's `help` output on the real board.
+KNOWN_COMMANDS = frozenset(
+    [
+        "sensorStart",
+        "sensorStop",
+        "guiMonitor",
+        "cfarCfg",
+        "multiObjBeamForming",
+        "calibDcRangeSig",
+        "clutterRemoval",
+        "adcbufCfg",
+        "compRangeBiasAndRxChanPhase",
+        "measureRangeBiasAndRxChanPhase",
+        "aoaFovCfg",
+        "cfarFovCfg",
+        "extendedMaxVelocity",
+        "bpmCfg",
+        "CQRxSatMonitor",
+        "CQSigImgMonitor",
+        "analogMonitor",
+        "lvdsStreamCfg",
+        "configDataPort",
+        "queryDemoStatus",
+        "calibData",
+        "idlePowerCycle",
+        "idlePowerDown",
+        "help",
+        "version",
+        "flushCfg",
+        "dfeDataOutputMode",
+        "channelCfg",
+        "adcCfg",
+        "profileCfg",
+        "chirpCfg",
+        "frameCfg",
+        "advFrameCfg",
+        "subFrameCfg",
+        "lowPower",
+        "contModeCfg",
+        "bpmCfgAdvanced",
+    ]
+)
 _PROMPT_RE = re.compile(r"^[\w-]*:/>\s*")  # e.g. "mmwDemo:/>"
 
 Clock = Callable[[], float]
@@ -56,6 +107,11 @@ def parse_cfg(text: str) -> list[str]:
         if line and not line.startswith("%"):
             commands.append(line)
     return commands
+
+
+def unknown_commands(commands: Iterable[str]) -> list[str]:
+    """Commands whose name is not in KNOWN_COMMANDS. Exact, case-sensitive match."""
+    return [c for c in commands if c.split()[0] not in KNOWN_COMMANDS]
 
 
 def is_error(line: str) -> bool:

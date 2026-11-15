@@ -37,22 +37,31 @@ uv run radar inspect <file.bin>               # offline; reads only that file
 - `src/radar_activity/duty_cycle.py`: duty-cycle estimate and the 50% check
 - `src/radar_activity/capture.py`: capture stats, `--inspect` header-length
   check, and `inspect_capture` (offline analysis; pure function, no I/O)
+- `docs/observed_board.md`: real-board observations (the source of truth for the protocol)
 - `src/radar_activity/cli.py`: the `radar` command. `main(argv, open_port=...)`
   lets tests inject fake ports.
 
 ## Observed on the real board
 
-- CLI reply format: after a command, the firmware prints its output (if any),
-  then `Done`, then the prompt `mmwDemo:/>` with no trailing newline.
-- Don't assume the typed command is echoed back. It wasn't in the observed
-  output. `cli_config.send_command` must not depend on an echo, though it
-  skips one if present. `tests/fakes.done_reply` models the observed format
-  (no echo), and `echo_done_reply` covers the echo variant.
+Full record: `docs/observed_board.md`. Update it when the user reports new
+observations.
+
+- Success reply: output (if any), then `Done`, then the prompt `mmwDemo:/>`
+  with no trailing newline.
+- Unknown command: `'<cmd>' is not recognized as a CLI command`, then the
+  prompt. There is NO `Done` after an error.
+- Echo is likely: typed commands appeared after the prompt
+  (`mmwDemo:/>version`) with local echo off. Keep tolerating both.
+  `tests/fakes.done_reply` (the default) includes the echo, and
+  `no_echo_done_reply` covers the no-echo case.
+- `KNOWN_COMMANDS` in `cli_config.py` is this firmware's `help` list. Its
+  frame command is `advFrameCfg`, not `advancedFrameCfg`.
 
 ## Unverified assumptions (need real data)
 
 - `FRAME_HEADER_LEN = 40`. TI docs say 44. `radar capture --inspect` checks this.
 - TLV `length` counts the payload only, not the 8-byte TLV header (SDK 3.x).
-- Error reply wording: the markers in `cli_config.ERROR_MARKERS` are a guess.
-  Only the success path (output, `Done`, prompt) has been observed.
+- Error markers: only `not recognized` is observed (`OBSERVED_ERROR_MARKERS`).
+  `error`, `invalid usage` and `exception` are guesses (`GUESSED_ERROR_MARKERS`).
+- Whether the echo is really the board's (likely, not proven).
 - Argument positions in `profileCfg`, `chirpCfg` and `frameCfg` follow SDK 3.x.

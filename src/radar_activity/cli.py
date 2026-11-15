@@ -23,6 +23,7 @@ from radar_activity.cli_config import (
     ConfigError,
     parse_cfg,
     send_config,
+    unknown_commands,
 )
 from radar_activity.duty_cycle import check_duty_cycle
 from radar_activity.tlv_parser import FRAME_HEADER_LEN
@@ -84,6 +85,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def cmd_send_config(args: argparse.Namespace, open_port: OpenPort) -> int:
     commands = parse_cfg(args.cfg.read_text())
+    for command in unknown_commands(commands):
+        print(f"warning: not in this firmware's help output: {command!r}", file=sys.stderr)
     allowed, message = check_duty_cycle(commands, force=args.force)
     print(message, file=sys.stdout if allowed else sys.stderr)
     if not allowed:

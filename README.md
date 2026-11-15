@@ -32,6 +32,8 @@ src/radar_activity/
   duty_cycle.py   # transmit duty-cycle ESTIMATE from profileCfg/chirpCfg/frameCfg
   capture.py      # data-port capture stats and header-length inspection
   cli.py          # the `radar` command
+docs/
+  observed_board.md  # what has actually been seen on the real board
 tests/
   fakes.py        # fake CLI/data ports and a fake clock (no real devices)
   test_*.py
@@ -54,10 +56,14 @@ uv run radar send-config my.cfg --port <CLI port>  # send it
 - After each command, the sender waits for `Done` or an error line, for up to
   `--timeout` seconds (default 2). It stops at the first error or timeout and
   exits with status 1.
+- A warning is printed for any command whose name isn't in `KNOWN_COMMANDS`,
+  the 37 names this firmware's `help` lists. This also happens on
+  `--dry-run`. It's a warning only; the command is still sent.
 - `--terminator` sets the line ending. The default is `\n`. Escapes are
   accepted, e.g. `--terminator '\r\n'`.
-- Lines containing `error`, `not recognized`, `invalid usage` or `exception`
-  (case-insensitive) count as errors. Other lines before `Done`, such as
+- Lines containing `not recognized` (observed on the board) or `error`,
+  `invalid usage`, `exception` (guesses, not yet observed) count as errors.
+  Matching is case-insensitive. Other lines before `Done`, such as
   `Ignored: Sensor is already stopped`, are printed but don't stop the run.
 
 **Duty-cycle check.** This runs before anything is sent, including on
@@ -72,7 +78,8 @@ duty ~= numLoops * sum over the frame's chirps of (idleTime + idleTimeVar + ramp
   figure is printed alongside it.
 - TX antenna count and output power are ignored.
 - Above 50%, the sender refuses with exit status 2 unless you pass `--force`.
-- It also refuses if it can't estimate: `advancedFrameCfg`, a missing
+- It also refuses if it can't estimate: `advFrameCfg`/`subFrameCfg`,
+  `contModeCfg` (continuous-wave mode, which the frame formula can't bound), a missing
   `frameCfg`, chirp indices no `chirpCfg` covers, or argument counts that
   don't match the SDK 3.x CLI (`profileCfg` 14, `chirpCfg` 8, `frameCfg` 7).
 - A cfg with none of those commands (e.g. just `sensorStop`) passes.
@@ -124,9 +131,15 @@ when the header test reaches a verdict.
 
 ## CLI reply format (observed)
 
-On the real board, each command produces its output (if any), then `Done`,
-then the prompt `mmwDemo:/>` with no trailing newline. The typed command was
-not echoed back. The sender doesn't need an echo, but it tolerates one.
+Details are in [docs/observed_board.md](docs/observed_board.md).
+
+- **Success:** the command's output (if any), then `Done`, then the prompt
+  `mmwDemo:/>` with no trailing newline.
+- **Unknown command:** `'<cmd>' is not recognized as a CLI command`, then the
+  prompt. There is **no** `Done` after an error.
+- **Echo:** the board probably echoes typed commands. They appeared right
+  after the prompt (`mmwDemo:/>version`) with local echo off in the terminal.
+  The sender tolerates replies with or without the echo.
 
 ## Frame format
 

@@ -36,6 +36,26 @@ def test_dry_run_prints_commands_without_port(cfg, capsys):
     assert "3 commands, no port opened" in out
 
 
+def test_unknown_commands_warned_on_dry_run(cfg, capsys):
+    rc = main(["send-config", cfg("sensorStop\nnotacommand 1\nflushCfg\n"), "--dry-run"], no_port)
+    assert rc == 0  # a warning, not a refusal
+    err = capsys.readouterr().err
+    assert "warning: not in this firmware's help output: 'notacommand 1'" in err
+    assert "sensorStop" not in err and "flushCfg" not in err
+
+
+def test_known_commands_not_warned(cfg, capsys):
+    assert main(["send-config", cfg(LOW), "--dry-run"], open_port=no_port) == 0
+    assert "warning" not in capsys.readouterr().err
+
+
+def test_unknown_commands_warned_before_sending(cfg, capsys):
+    port = FakeCliPort()
+    assert main(["send-config", cfg("dummyA\n"), "--port", "f"], lambda u, b: port) == 0
+    assert "'dummyA'" in capsys.readouterr().err
+    assert port.written == ["dummyA"]
+
+
 def test_dry_run_terminator_escape(cfg, capsys):
     main(["send-config", cfg("dummyA\n"), "--dry-run", "--terminator", r"\r\n"], open_port=no_port)
     assert "would send: 'dummyA\\r\\n'" in capsys.readouterr().out
