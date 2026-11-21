@@ -61,8 +61,8 @@ uv run radar send-config my.cfg --port <CLI port>  # send it
   `--dry-run`. It's a warning only; the command is still sent.
 - `--terminator` sets the line ending. The default is `\n`. Escapes are
   accepted, e.g. `--terminator '\r\n'`.
-- Lines containing `not recognized` (observed on the board) or `error`,
-  `invalid usage`, `exception` (guesses, not yet observed) count as errors.
+- Lines containing `not recognized` or `error` (both observed on the board),
+  or `invalid usage` or `exception` (guesses, not yet observed), count as errors.
   Matching is case-insensitive. Other lines before `Done`, such as
   `Ignored: Sensor is already stopped`, are printed but don't stop the run.
 
@@ -83,6 +83,12 @@ duty ~= numLoops * sum over the frame's chirps of (idleTime + idleTimeVar + ramp
   `frameCfg`, chirp indices no `chirpCfg` covers, or argument counts that
   don't match the SDK 3.x CLI (`profileCfg` 14, `chirpCfg` 8, `frameCfg` 7).
 - A cfg with none of those commands (e.g. just `sensorStop`) passes.
+
+**This firmware needs `bpmCfg` in the cfg.** Without it, `sensorStart`
+fails with `Error: Full configuration must be provided before sensor can be
+started the first time`. The SDK 3.6 Visualizer leaves it out, so add
+`bpmCfg -1 0 0 1` (BPM disabled) before `sensorStart`. After a failed start,
+power-cycle the board before sending the config again.
 
 ### Capturing
 
@@ -162,13 +168,16 @@ Supported TLV: **type 1, detected points**. Each point is 16 bytes: four
 float32s, x, y, z (m) and velocity (m/s). Other TLV types are kept as raw
 `Tlv(type, payload)` entries in `Frame.tlvs`.
 
-### Assumptions to check against real data
+### Checked against the real board
+
+These were checked on 2026-11-21 on the IWR6843AOP with SDK 3.6.2. Details
+are in [docs/observed_board.md](docs/observed_board.md).
 
 1. **Header size: `FRAME_HEADER_LEN = 40`** (in `tlv_parser.py`, magic word
-   included). TI's docs say 44 bytes, but the fields they list add up to 40.
-2. **TLV `length` counts only the payload**, not the 8-byte TLV header (SDK 3.x).
-3. **The point count in TLV 1 matches `num_detected_obj`.** A mismatch raises
-   `CorruptFrameError`.
+   included). TI's docs say 44 bytes, but real frames parse at 40 and fail at 44.
+2. **TLV `length` counts only the payload**, not the 8-byte TLV header.
+3. **The point count in TLV 1 matches `num_detected_obj`.** This held on every
+   real frame so far. A mismatch raises `CorruptFrameError`.
 
 ### Verifying the header size
 

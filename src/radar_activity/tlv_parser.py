@@ -14,17 +14,18 @@ Frame layout (all integers little-endian)::
     | padding            |  OOB demo pads total_packet_len to a multiple of 32
     +--------------------+  offset total_packet_len
 
-ASSUMPTIONS TO VERIFY AGAINST REAL IWR6843AOP DATA
---------------------------------------------------
-1. ``FRAME_HEADER_LEN`` (40). TI's prose says the header is 44 bytes, but the
-   listed fields (magic + 8 uint32) add up to 40. Every parse function takes a
-   ``header_len`` override so you can try 44 without editing this file; any
-   bytes beyond the 40 known ones are skipped and reported as
-   ``FrameHeader.extra``. See README "Verifying the header size".
-2. TLV ``length`` counts the payload only, not the 8-byte TLV header (SDK 3.x
-   behaviour; some SDK 2.x demos included the header).
+FORMAT CHECKS AGAINST REAL IWR6843AOP DATA (see docs/observed_board.md)
+---------------------------------------------------------------------
+1. VERIFIED 2026-11-21: ``FRAME_HEADER_LEN`` is 40. TI's prose says 44, but on
+   the real board (SDK 3.6.2) 10/10 frames parsed cleanly at 40 and 0/10 at 44.
+   The ``header_len`` override is kept for other firmware.
+2. VERIFIED 2026-11-21: TLV ``length`` counts the payload only, not the 8-byte
+   TLV header. Frames with five TLVs, including a range profile, parse with no
+   leftover or overrun.
 3. Detected-points TLV (type 1) is 16 bytes per point: float32 x, y, z (metres)
-   and velocity (m/s), and its count matches ``num_detected_obj``.
+   and velocity (m/s), and its count matches ``num_detected_obj``. The count
+   matched on all 10 real frames. The units and axes of x, y, z haven't been
+   checked against a known target yet.
 """
 
 from __future__ import annotations
@@ -47,12 +48,10 @@ HEADER_FIELDS = (
 )
 _HEADER_STRUCT = struct.Struct("<" + "I" * len(HEADER_FIELDS))
 
-# >>> VERIFY AGAINST REAL DATA <<<
 # Full frame header size in bytes, INCLUDING the 8-byte magic word:
 #   8 (magic) + 8 fields * 4 bytes = 40.
-# TI documentation states 44; the field list does not support that. If real
-# captures show the first TLV starting at offset 44, change this to 44 (or pass
-# header_len=44) and the extra 4 bytes will appear in FrameHeader.extra.
+# TI documentation states 44. VERIFIED 40 on the real board, 2026-11-21: 10/10
+# captured frames parse cleanly at 40 and 0/10 at 44 (docs/observed_board.md).
 FRAME_HEADER_LEN = len(MAGIC_WORD) + _HEADER_STRUCT.size  # == 40
 assert FRAME_HEADER_LEN == 40
 

@@ -56,12 +56,18 @@ observations.
   `no_echo_done_reply` covers the no-echo case.
 - `KNOWN_COMMANDS` in `cli_config.py` is this firmware's `help` list. Its
   frame command is `advFrameCfg`, not `advancedFrameCfg`.
+- This firmware needs `bpmCfg` for `sensorStart` to succeed. TI's SDK 3.6
+  Visualizer config leaves it out. Never edit the original TI cfg in `ti/`;
+  make a copy with the change.
 
 ## Unverified assumptions (need real data)
 
-- `FRAME_HEADER_LEN = 40`. TI docs say 44. `radar capture --inspect` checks this.
-- TLV `length` counts the payload only, not the 8-byte TLV header (SDK 3.x).
-- Error markers: only `not recognized` is observed (`OBSERVED_ERROR_MARKERS`).
-  `error`, `invalid usage` and `exception` are guesses (`GUESSED_ERROR_MARKERS`).
+- Error markers: `not recognized` and `error` are observed. `invalid usage`
+  and `exception` are guesses (`GUESSED_ERROR_MARKERS`).
 - Whether the echo is really the board's (likely, not proven).
-- Argument positions in `profileCfg`, `chirpCfg` and `frameCfg` follow SDK 3.x.
+- Which argument positions hold idleTime and rampEndTime in `profileCfg`.
+  The 14/8/7 counts match TI's file, but the positions come from SDK docs.
+- Units and axes of point x/y/z against a known target.
+
+Verified on 2026-11-21 (no longer assumptions): header is 40 bytes, TLV
+`length` counts the payload only, and the data port is `if01`.

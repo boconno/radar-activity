@@ -6,6 +6,10 @@ Observed on a real IWR6843AOP (see docs/observed_board.md):
   ``mmwDemo:/>`` with no newline
 - unknown command: ``'<cmd>' is not recognized as a CLI command``, then the
   prompt. There is NO ``Done`` after an error.
+- rejected command: a line starting ``Error:`` (e.g. sensorStart with an
+  incomplete config).
+- informational lines such as ``Ignored: Sensor is already stopped`` can come
+  before ``Done``.
 - the board probably echoes the typed command (it appeared after the prompt
   with local echo off). The echo is skipped if present, but never required.
 
@@ -26,8 +30,8 @@ DEFAULT_TIMEOUT_S = 2.0
 
 DONE = "Done"
 # Matched case-insensitively anywhere in a reply line.
-OBSERVED_ERROR_MARKERS = ("not recognized",)  # seen on the real board
-GUESSED_ERROR_MARKERS = ("error", "invalid usage", "exception")  # not yet observed
+OBSERVED_ERROR_MARKERS = ("not recognized", "error")  # seen on the real board
+GUESSED_ERROR_MARKERS = ("invalid usage", "exception")  # not yet observed
 ERROR_MARKERS = OBSERVED_ERROR_MARKERS + GUESSED_ERROR_MARKERS
 
 # Command names listed by this firmware's `help` output on the real board.
