@@ -165,3 +165,20 @@ def test_inspect_inconclusive_exit_code(tmp_path):
     capture = tmp_path / "empty.bin"
     capture.write_bytes(b"")
     assert main(["inspect", str(capture)], open_port=no_port) == 1
+
+
+def test_inspect_points_flag(tmp_path, capsys):
+    data = b"".join(raw for raw, _ in FakeRadar(seed=9).frames(30))
+    capture = tmp_path / "cap.bin"
+    capture.write_bytes(data)
+    assert main(["inspect", str(capture), "--points", "--max-frames", "2"], no_port) == 0
+    out = capsys.readouterr().out
+    assert "range histogram (" in out
+    assert "points per frame (showing 2 of 30 frames):" in out
+
+
+def test_inspect_without_points_flag_lists_no_points(tmp_path, capsys):
+    capture = tmp_path / "cap.bin"
+    capture.write_bytes(b"".join(raw for raw, _ in FakeRadar(seed=9).frames(5)))
+    main(["inspect", str(capture)], open_port=no_port)
+    assert "points per frame (" not in capsys.readouterr().out

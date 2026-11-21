@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import struct
 import time
 from collections import Counter
@@ -16,6 +17,7 @@ from radar_activity.tlv_parser import (
     PACKET_ALIGN,
     TLV_DETECTED_POINTS,
     TLV_HEADER_LEN,
+    DetectedPoint,
     Frame,
     FrameError,
     FrameStream,
@@ -252,6 +254,7 @@ class CaptureFileReport:
     missing_points_tlv: list[int] = field(default_factory=list)  # frame numbers
     corrupt_frames: int = 0
     dropped_bytes: int = 0
+    parsed: list[Frame] = field(default_factory=list, repr=False)
 
     def lines(self) -> list[str]:
         out = [f"{self.size} bytes", "header length test (40 vs 44):"]
@@ -300,6 +303,7 @@ def inspect_capture(data: bytes, header_len: int | None = None) -> CaptureFileRe
     stream = FrameStream(header_len=used)
     for frame in stream.feed(data):
         report.frames += 1
+        report.parsed.append(frame)
         report.tlv_types.update({t.type for t in frame.tlvs})
         report.points_per_frame.append(len(frame.points))
         if not has_points_tlv(frame):
@@ -309,3 +313,44 @@ def inspect_capture(data: bytes, header_len: int | None = None) -> CaptureFileRe
     report.corrupt_frames = stream.corrupt_frames
     report.dropped_bytes = stream.dropped_bytes
     return report
+
+
+# --- point listing --------------------------------------------------------
+# Walking test 2026-11-21 (docs/observed_board.md): metres, y = out of the
+# board's face, negative velocity = approaching. Which of x/z is left/right vs
+# up/down isn't pinned down, so the output labels them only as x, y, z.
+
+
+def point_range(p: DetectedPoint) -> float:
+    """Straight-line distance from the sensor, in the same units as x/y/z."""
+    return math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+
+
+def points_lines(frames: list[Frame], max_frames: int | None = None) -> list[str]:
+    """One block per frame listing every point with its range."""
+    shown = frames if max_frames is None else frames[:max_frames]
+    out = [f"points per frame (showing {len(shown)} of {len(frames)} frames):"]
+    for frame in shown:
+        out.append(f"frame {frame.header.frame_number}: {len(frame.points)} points")
+        if frame.points:
+            out.append(f"  {'x':>8} {'y':>8} {'z':>8} {'range':>8} {'velocity':>9}")
+            for p in sorted(frame.points, key=point_range):
+                out.append(
+                    f"  {p.x:8.3f} {p.y:8.3f} {p.z:8.3f} {point_range(p):8.3f} {p.velocity:9.3f}"
+                )
+    return out
+
+
+def range_histogram_lines(frames: list[Frame], bin_size: float = 0.5) -> list[str]:
+    """Count all points by range, in bins of ``bin_size``, across every frame."""
+    ranges = [point_range(p) for f in frames for p in f.points]
+    if not ranges:
+        return ["range histogram: no points"]
+    bins = Counter(int(r // bin_size) for r in ranges)
+    most = max(bins.values())
+    out = [f"range histogram ({len(ranges)} points from {len(frames)} frames, bin {bin_size:g}):"]
+    for b in range(min(bins), max(bins) + 1):
+        n = bins.get(b, 0)
+        bar = "#" * max(1 if n else 0, round(40 * n / most))
+        out.append(f"  {b * bin_size:5.2f}-{(b + 1) * bin_size:5.2f}: {n:6d} {bar}")
+    return out

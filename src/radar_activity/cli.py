@@ -15,7 +15,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from radar_activity.capture import DATA_BAUD, inspect_capture, run_capture, run_inspect
+from radar_activity.capture import (
+    DATA_BAUD,
+    inspect_capture,
+    points_lines,
+    range_histogram_lines,
+    run_capture,
+    run_inspect,
+)
 from radar_activity.cli_config import (
     CLI_BAUD,
     DEFAULT_TERMINATOR,
@@ -79,6 +86,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--header-len",
         type=int,
         help="header length for the stats (default: the 40/44 test's verdict, else 40)",
+    )
+    i.add_argument(
+        "--points", action="store_true", help="list each frame's points and a range histogram"
+    )
+    i.add_argument(
+        "--max-frames", type=int, default=20, help="frames to list with --points (default 20)"
     )
     return p
 
@@ -149,6 +162,11 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     print(f"{args.file}:")
     for line in report.lines():
         print(line)
+    if args.points:
+        for line in range_histogram_lines(report.parsed):
+            print(line)
+        for line in points_lines(report.parsed, max_frames=args.max_frames):
+            print(line)
     return 0 if report.header_test.verdict is not None else 1
 
 

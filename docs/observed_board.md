@@ -125,10 +125,41 @@ Effects on the code:
   objects are included. Every frame's point count matched `num_detected_obj`.
 - First frame size: 800 bytes. Corrupt frames: 0. Dropped bytes: 0.
 
+## Point coordinates: walking test (2026-11-21)
+
+Setup: board standing on a shelf, face pointing into the room. A person
+started about 3 m in front and walked slowly toward it. Same config as above
+(`_bpm` copy). 100 frames, inspected with `radar inspect --points`.
+
+- **y = straight out of the board's antenna face. Units are metres.** Points
+  on the person stayed near x ~ 0 while y carried almost the whole range,
+  shrinking ~2.15 -> ~1.66 m over the frames shown.
+- **x and z** are the two directions across the board's face. Which one is
+  left/right and which is up/down depends on how the board is turned, and
+  isn't pinned down yet.
+- **Negative velocity = approaching.** The person showed -0.121 m/s while the
+  range decreased. Still objects show 0.000.
+- Velocity comes in steps of ~0.12 m/s (cfg: 0.13 m/s resolution). This
+  cfg's maximum radial velocity is 1 m/s, **below normal walking speed**
+  (~1.2-1.5 m/s), so faster movement will alias. Use a cfg with a higher
+  maximum velocity for activity sensing.
+- Artifacts seen:
+  - points at 0.044 m in every frame: one range bin, the radar's own
+    near-field echo (`calibDcRangeSig` is disabled in this cfg)
+  - a still pair at ~0.35 m: something close to the board
+  - two points at the same range but different angles
+    (`multiObjBeamForming` is on)
+  - points at ~7.4-7.9 m moving in step with the person: multipath
+    reflections off walls, not real targets
+
+An earlier capture with the board lying flat, face up, put the ceiling fan
+and a wall-mounted bike (~2.1 m away) along +y and the horizontal directions.
+That's consistent with y being out of the face.
+
 ## Unverified
 
 - Error reply wording beyond `not recognized` and `Error:`
   (`invalid usage` and `exception` are still guesses).
 - Which `profileCfg` positions hold idleTime (3rd) and rampEndTime (5th).
   The counts are confirmed; the positions come from SDK documentation.
-- Units and axes of point x/y/z against a known target at a measured distance.
+- Which of x and z is left/right vs up/down for a given board orientation.

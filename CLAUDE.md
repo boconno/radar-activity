@@ -67,7 +67,8 @@ observations.
 - Whether the echo is really the board's (likely, not proven).
 - Which argument positions hold idleTime and rampEndTime in `profileCfg`.
   The 14/8/7 counts match TI's file, but the positions come from SDK docs.
-- Units and axes of point x/y/z against a known target.
+- Which of point x/z is left/right vs up/down (y = out of the board's face,
+  metres and negative velocity = approaching are verified).
 
 Verified on 2026-11-21 (no longer assumptions): header is 40 bytes, TLV
 `length` counts the payload only, and the data port is `if01`.

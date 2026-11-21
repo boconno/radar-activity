@@ -23,9 +23,10 @@ FORMAT CHECKS AGAINST REAL IWR6843AOP DATA (see docs/observed_board.md)
    TLV header. Frames with five TLVs, including a range profile, parse with no
    leftover or overrun.
 3. Detected-points TLV (type 1) is 16 bytes per point: float32 x, y, z (metres)
-   and velocity (m/s), and its count matches ``num_detected_obj``. The count
-   matched on all 10 real frames. The units and axes of x, y, z haven't been
-   checked against a known target yet.
+   and velocity (m/s), and its count matches ``num_detected_obj``. Checked
+   2026-11-21 with a walking test: metres, y = out of the board's face,
+   negative velocity = approaching. Which of x/z is horizontal isn't pinned
+   down yet.
 """
 
 from __future__ import annotations

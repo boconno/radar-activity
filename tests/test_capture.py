@@ -1,11 +1,15 @@
 import struct
 
+import pytest
 from fakes import FakeClock, FakeDataPort, chunked
 
 from radar_activity.capture import (
     check_frame,
     inspect_capture,
     inspect_frames,
+    point_range,
+    points_lines,
+    range_histogram_lines,
     run_capture,
     run_inspect,
     split_frames,
@@ -163,3 +167,54 @@ def test_inspect_capture_empty():
     assert report.frames == 0
     assert report.header_len_source.startswith("default")
     assert "no complete frames" in "\n".join(report.lines())
+
+
+# --- --points listing ---------------------------------------------------------
+
+
+def test_point_range():
+    assert point_range(DetectedPoint(3.0, 4.0, 0.0, 0.0)) == pytest.approx(5.0)
+    assert point_range(DetectedPoint(1.0, 2.0, 2.0, -1.0)) == pytest.approx(3.0)
+
+
+def test_points_lines_lists_points_sorted_by_range():
+    far, near = DetectedPoint(0.0, 3.0, 0.0, 0.5), DetectedPoint(0.0, 1.5, 0.0, -0.25)
+    frames = inspect_capture(build_frame(4, [far, near]) + build_frame(5, [])).parsed
+    lines = points_lines(frames)
+    assert lines[0] == "points per frame (showing 2 of 2 frames):"
+    assert lines[1] == "frame 4: 2 points"
+    assert "range" in lines[2] and "velocity" in lines[2]
+    assert lines[3].split() == ["0.000", "1.500", "0.000", "1.500", "-0.250"]  # nearest first
+    assert lines[4].split() == ["0.000", "3.000", "0.000", "3.000", "0.500"]
+    assert lines[5] == "frame 5: 0 points"
+
+
+def test_points_lines_max_frames():
+    data, _ = stream_bytes(8)
+    lines = points_lines(inspect_capture(data).parsed, max_frames=3)
+    assert lines[0] == "points per frame (showing 3 of 8 frames):"
+    assert sum(1 for line in lines if line.startswith("frame ")) == 3
+
+
+def test_range_histogram_bins():
+    pts = [
+        DetectedPoint(0.0, 1.4, 0.0, 0.0),
+        DetectedPoint(0.0, 1.6, 0.0, 0.0),
+        DetectedPoint(0.0, 1.7, 0.0, 0.0),
+        DetectedPoint(0.0, 3.2, 0.0, 0.0),
+    ]
+    frames = inspect_capture(build_frame(1, pts)).parsed
+    lines = range_histogram_lines(frames, bin_size=0.5)
+    assert lines[0] == "range histogram (4 points from 1 frames, bin 0.5):"
+    counts = {line.split(":")[0].strip(): int(line.split(":")[1].split()[0]) for line in lines[1:]}
+    assert counts == {
+        "1.00- 1.50": 1,
+        "1.50- 2.00": 2,
+        "2.00- 2.50": 0,
+        "2.50- 3.00": 0,
+        "3.00- 3.50": 1,
+    }
+
+
+def test_range_histogram_no_points():
+    assert range_histogram_lines([]) == ["range histogram: no points"]

@@ -120,6 +120,7 @@ uv run radar capture --port <data port> --inspect       # check header length 40
 ```sh
 uv run radar inspect data/raw/capture-20261115-120000.bin
 uv run radar inspect <file.bin> --header-len 44     # force the length used for stats
+uv run radar inspect <file.bin> --points           # list points per frame + range histogram
 ```
 
 This reads only the file you name. It doesn't need the radar, and it opens no
@@ -178,6 +179,9 @@ are in [docs/observed_board.md](docs/observed_board.md).
 2. **TLV `length` counts only the payload**, not the 8-byte TLV header.
 3. **The point count in TLV 1 matches `num_detected_obj`.** This held on every
    real frame so far. A mismatch raises `CorruptFrameError`.
+4. **Point coordinates are in metres, and y points straight out of the board's
+   face. Negative velocity means approaching.** This was checked with a walking
+   test. Which of x and z is horizontal depends on how the board is turned.
 
 ### Verifying the header size
 
