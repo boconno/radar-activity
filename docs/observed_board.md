@@ -156,10 +156,61 @@ An earlier capture with the board lying flat, face up, put the ceiling fan
 and a wall-mounted bike (~2.1 m away) along +y and the horizontal directions.
 That's consistent with y being out of the face.
 
+## Living-room mount (2026-11-22)
+
+Board about 1.5 m high at one end of a long room, looking down its length
+(room about 3.4 m wide; a second room continues beyond about 3.7 m; the far
+wall at about 8.6 m). Same `_bpm` cfg as above.
+
+### Empty-room baseline
+
+100 frames, 5-6 points per frame (mean 5.3), every velocity 0.000:
+
+| Range | Probably |
+|---|---|
+| 0.044 m (two points) | the board's own echo |
+| 0.92 m (27/100 frames) | furniture close to the board, low and to one side |
+| 2.62 m (two points, same range bin, different angles) | the ceiling light, and low furniture |
+| 8.63 m | the far wall |
+
+With the 15 dB CFAR threshold only strong reflectors show up; most
+furniture and wall hangings don't.
+
+`sensorStart` once replied `Debug: Init Calibration Status = 0x1ffe` before
+`Done`. The sender treats it as an informational line.
+
+### Axes in this mount (walk across the room, wall to wall)
+
+- A person crossing the room about 4.5 m out moved z over about 3.3 m
+  (the room's width) while x stayed within about ±0.5 m. **In this mount,
+  z = left/right and x = up/down.** The board is turned about 90° from the
+  shelf test, which is why that note couldn't settle it.
+- +x is probably up (the ceiling light is at x = +0.82). The sign of z is
+  not confirmed; the two low furniture points on one wall are both at -z.
+- Points at about 8.85 m with z about -8 are reflections of the person
+  (multipath), not real objects.
+
+### Seated person beside the board: not detected
+
+A person sitting still about 0.5-1 m from the board, to the side and below
+it, added no stable points: 4.0 points per frame (fewer than empty), one new
+point in one frame of 101, and the 0.92 m furniture point disappeared
+(probably blocked). The seat is at the edge of the field of view, in the
+near-field zone, and a seated person barely moves. The OOB demo is not enough
+for this; see [progress.md](progress.md) for the people-tracking plan.
+
+### Near-field echo changed between runs
+
+The baseline showed the 0.044 m pair in every frame. The two later runs
+showed a single point at 0.087 m instead (and the walk run had both).
+Something within about 10 cm of the board changed. Redo the empty-room
+baseline after any change to the mount.
+
 ## Unverified
 
 - Error reply wording beyond `not recognized` and `Error:`
   (`invalid usage` and `exception` are still guesses).
 - Which `profileCfg` positions hold idleTime (3rd) and rampEndTime (5th).
   The counts are confirmed; the positions come from SDK documentation.
-- Which of x and z is left/right vs up/down for a given board orientation.
+- The sign of z (which wall is +z) in the living-room mount, and whether +x
+  is up.

@@ -67,8 +67,15 @@ observations.
 - Whether the echo is really the board's (likely, not proven).
 - Which argument positions hold idleTime and rampEndTime in `profileCfg`.
   The 14/8/7 counts match TI's file, but the positions come from SDK docs.
-- Which of point x/z is left/right vs up/down (y = out of the board's face,
-  metres and negative velocity = approaching are verified).
+- The sign of z and of x in the living-room mount (there, z = left/right and
+  x = up/down; y = out of the board's face, metres and negative velocity =
+  approaching are verified).
+
+## Progress
+
+`docs/progress.md` holds the current status and next steps (currently:
+moving to TI's Vital Signs With People Tracking lab to detect seated people).
+Read it at the start of a session, and update it at the end.
 
 Verified on 2026-11-21 (no longer assumptions): header is 40 bytes, TLV
 `length` counts the payload only, and the data port is `if01`.
