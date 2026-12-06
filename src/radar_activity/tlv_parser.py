@@ -1,4 +1,8 @@
-"""Parser for TI mmWave out-of-box (OOB) demo UART output frames.
+"""Parser for TI mmWave UART output frames: the out-of-box (OOB) demo and the
+Vital Signs With People Tracking lab. Both use the same frame header and TLV
+header; the lab's own TLVs (targets, vital signs, ...) are decoded in
+``tracking.py``. The lab's compressed point cloud (TLV 1020) is decoded here so
+``Frame.points`` works for both firmwares.
 
 Frame layout (all integers little-endian)::
 
@@ -27,10 +31,22 @@ FORMAT CHECKS AGAINST REAL IWR6843AOP DATA (see docs/observed_board.md)
    2026-11-21 with a walking test: metres, y = out of the board's face,
    negative velocity = approaching. Which of x/z is horizontal isn't pinned
    down yet.
+4. FROM TI'S DOCS, NOT YET SEEN ON THE BOARD: the lab's compressed point cloud
+   (TLV 1020): five float32 units (elevation, azimuth, doppler, range, snr),
+   then 8 bytes per point (int8 elevation, int8 azimuth, int16 doppler,
+   uint16 range, uint16 snr), each multiplied by its unit. Angles in radians.
+   Converted like TI's visualizer: x = r sin(az) cos(el), y = r cos(az)
+   cos(el), z = r sin(el). These are SENSOR coordinates; unlike the lab's
+   target list, they don't include ``sensorPosition``.
+5. TI's visualizer skips its total_packet_len check for the vital-signs lab,
+   so that field may not cover all TLVs there. ``FrameStream`` falls back to
+   walking the TLVs when they run past total_packet_len, and counts it in
+   ``length_mismatches``. Not yet seen on the board.
 """
 
 from __future__ import annotations
 
+import math
 import struct
 from dataclasses import dataclass, field
 
@@ -66,6 +82,19 @@ TLV_DETECTED_POINTS = 1
 POINT_STRUCT = struct.Struct("<4f")  # x, y, z, velocity
 POINT_LEN = POINT_STRUCT.size  # == 16
 
+# Vital Signs With People Tracking lab TLV types (TI's
+# Understanding_UART_Data_Output_Format and tlv_defines.py, Radar Toolbox 4.30).
+TLV_TARGET_LIST = 1010
+TLV_TARGET_INDEX = 1011
+TLV_TARGET_HEIGHT = 1012
+TLV_COMPRESSED_POINTS = 1020
+TLV_PRESENCE = 1021
+TLV_VITAL_SIGNS = 1040
+POINT_TLV_TYPES = frozenset({TLV_DETECTED_POINTS, TLV_COMPRESSED_POINTS})
+
+POINT_UNIT_STRUCT = struct.Struct("<5f")  # elevation, azimuth, doppler, range, snr units
+COMPRESSED_POINT_STRUCT = struct.Struct("<bbhHH")  # elevation, azimuth, doppler, range, snr
+
 
 class FrameError(ValueError):
     """Base class for frame parsing errors."""
@@ -81,6 +110,10 @@ class BadMagicError(FrameError):
 
 class CorruptFrameError(FrameError):
     """The frame is complete but internally inconsistent."""
+
+
+class LengthMismatchError(CorruptFrameError):
+    """A TLV runs past total_packet_len. ``FrameStream`` retries these by walking the TLVs."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +135,7 @@ class DetectedPoint:
     y: float
     z: float
     velocity: float
+    snr: float | None = None  # only the lab's compressed points carry SNR
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +149,17 @@ class Frame:
     header: FrameHeader
     points: list[DetectedPoint] = field(default_factory=list)
     tlvs: list[Tlv] = field(default_factory=list)  # all TLVs, raw, in order
+    tlv_end: int = 0  # offset just past the last TLV
+
+    @property
+    def length(self) -> int:
+        """Bytes this frame occupies in the stream (TLVs plus any padding)."""
+        return max(self.header.total_packet_len, self.tlv_end)
+
+    @property
+    def length_mismatch(self) -> bool:
+        """True if the TLVs run past total_packet_len (seen only via the fallback)."""
+        return self.tlv_end > self.header.total_packet_len
 
 
 def _check_header_len(header_len: int) -> None:
@@ -149,40 +194,82 @@ def parse_points(payload: bytes) -> list[DetectedPoint]:
     return [DetectedPoint(*p) for p in POINT_STRUCT.iter_unpack(payload)]
 
 
-def parse_frame(buf: bytes, header_len: int = FRAME_HEADER_LEN) -> Frame:
+def parse_compressed_points(payload: bytes) -> list[DetectedPoint]:
+    """Decode a type-1020 (lab compressed point cloud) payload into sensor x/y/z."""
+    if not payload:
+        return []
+    unit_len = POINT_UNIT_STRUCT.size
+    if len(payload) < unit_len or (len(payload) - unit_len) % COMPRESSED_POINT_STRUCT.size:
+        raise CorruptFrameError(
+            f"compressed-points payload length {len(payload)} is not {unit_len} + "
+            f"a multiple of {COMPRESSED_POINT_STRUCT.size}"
+        )
+    el_u, az_u, dop_u, rng_u, snr_u = POINT_UNIT_STRUCT.unpack_from(payload)
+    points = []
+    for el_i, az_i, dop_i, rng_i, snr_i in COMPRESSED_POINT_STRUCT.iter_unpack(payload[unit_len:]):
+        r, az, el = rng_i * rng_u, az_i * az_u, el_i * el_u
+        points.append(
+            DetectedPoint(
+                x=r * math.sin(az) * math.cos(el),
+                y=r * math.cos(az) * math.cos(el),
+                z=r * math.sin(el),
+                velocity=dop_i * dop_u,
+                snr=snr_i * snr_u,
+            )
+        )
+    return points
+
+
+def parse_frame(
+    buf: bytes, header_len: int = FRAME_HEADER_LEN, *, trust_total_len: bool = True
+) -> Frame:
     """Parse exactly one frame starting at ``buf[0]``.
 
     ``buf`` may contain trailing bytes after the frame; they are ignored. Use
-    ``frame_length`` / ``FrameStream`` when reading a continuous byte stream.
+    ``FrameStream`` when reading a continuous byte stream.
+
+    With ``trust_total_len=False`` the TLVs may run past total_packet_len; the
+    frame then ends after its last TLV. They may not cross the next magic word
+    in ``buf`` (or MAX_FRAME_LEN), so a corrupt TLV length can't swallow the
+    following frame.
     """
     header = parse_header(buf, header_len)
-    end = header.total_packet_len
-    if len(buf) < end:
-        raise TruncatedFrameError(f"frame needs {end} bytes, have {len(buf)}")
+    if trust_total_len:
+        end = header.total_packet_len
+        if len(buf) < end:
+            raise TruncatedFrameError(f"frame needs {end} bytes, have {len(buf)}")
+    else:
+        next_magic = buf.find(MAGIC_WORD, len(MAGIC_WORD))
+        end = next_magic if next_magic >= 0 else MAX_FRAME_LEN
+
+    def need(upto: int, what: str) -> None:
+        if upto > end:
+            err = LengthMismatchError if trust_total_len else CorruptFrameError
+            raise err(f"{what} runs past frame end {end}")
+        if upto > len(buf):
+            raise TruncatedFrameError(f"{what} needs {upto} bytes, have {len(buf)}")
 
     tlvs: list[Tlv] = []
     points: list[DetectedPoint] = []
     offset = header_len
     for i in range(header.num_tlvs):
-        if offset + TLV_HEADER_LEN > end:
-            raise CorruptFrameError(f"TLV {i} header at offset {offset} runs past frame end {end}")
+        need(offset + TLV_HEADER_LEN, f"TLV {i} header at offset {offset}")
         tlv_type, length = TLV_HEADER_STRUCT.unpack_from(buf, offset)
         offset += TLV_HEADER_LEN
-        if offset + length > end:
-            raise CorruptFrameError(
-                f"TLV {i} (type {tlv_type}) length {length} runs past frame end {end}"
-            )
+        need(offset + length, f"TLV {i} (type {tlv_type}) length {length}")
         payload = bytes(buf[offset : offset + length])
         offset += length
         tlvs.append(Tlv(tlv_type, payload))
         if tlv_type == TLV_DETECTED_POINTS:
             points.extend(parse_points(payload))
+        elif tlv_type == TLV_COMPRESSED_POINTS:
+            points.extend(parse_compressed_points(payload))
 
     if any(t.type == TLV_DETECTED_POINTS for t in tlvs) and len(points) != header.num_detected_obj:
         raise CorruptFrameError(
             f"header says {header.num_detected_obj} points, TLV contains {len(points)}"
         )
-    return Frame(header=header, points=points, tlvs=tlvs)
+    return Frame(header=header, points=points, tlvs=tlvs, tlv_end=offset)
 
 
 class FrameStream:
@@ -191,7 +278,9 @@ class FrameStream:
     Feed arbitrary chunks with ``feed``; complete frames are returned as they
     become available. Leading garbage and corrupt frames are skipped by
     resynchronising on the next magic word. ``dropped_bytes`` and
-    ``corrupt_frames`` count what was discarded.
+    ``corrupt_frames`` count what was discarded. A frame whose TLVs run past
+    total_packet_len is re-read by walking its TLVs and counted in
+    ``length_mismatches`` (see note 5 in the module docstring).
     """
 
     def __init__(self, header_len: int = FRAME_HEADER_LEN, max_frame_len: int = MAX_FRAME_LEN):
@@ -201,6 +290,7 @@ class FrameStream:
         self._buf = bytearray()
         self.dropped_bytes = 0
         self.corrupt_frames = 0
+        self.length_mismatches = 0
 
     def _discard(self, n: int) -> None:
         del self._buf[:n]
@@ -223,12 +313,16 @@ class FrameStream:
                 header = parse_header(self._buf, self.header_len)
                 if header.total_packet_len > self.max_frame_len:
                     raise CorruptFrameError(f"total_packet_len {header.total_packet_len} too large")
-                frame = parse_frame(self._buf, self.header_len)
+                try:
+                    frame = parse_frame(self._buf, self.header_len)
+                except LengthMismatchError:
+                    frame = parse_frame(self._buf, self.header_len, trust_total_len=False)
+                    self.length_mismatches += 1
             except TruncatedFrameError:
                 return frames  # wait for more data
             except FrameError:
                 self.corrupt_frames += 1
                 self._discard(1)  # step past this magic word and resync
                 continue
-            del self._buf[: header.total_packet_len]
+            del self._buf[: frame.length]
             frames.append(frame)

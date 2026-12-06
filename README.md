@@ -1,9 +1,10 @@
 # radar-activity
 
 Python tools for reading a TI IWR6843AOP radar running TI's out-of-box (OOB)
-demo. It includes:
+demo or TI's Vital Signs With People Tracking lab. It includes:
 
-- a parser for the demo's UART output frames
+- a parser for the UART output frames of both
+- decoders for the lab's tracked people, presence flag and vital signs
 - a config sender for the CLI port, with a duty-cycle safety check
 - a capture tool for the data port
 - a fake radar that produces synthetic frames for tests
@@ -27,6 +28,7 @@ uv run ruff format --check .
 ```
 src/radar_activity/
   tlv_parser.py   # frame/TLV parser and FrameStream (resyncing byte-stream reader)
+  tracking.py     # vital-signs lab TLVs: targets, presence, vital signs (no I/O)
   fake_radar.py   # synthetic frame builder and FakeRadar generator
   cli_config.py   # .cfg parsing and the CLI-port command/reply protocol
   duty_cycle.py   # transmit duty-cycle ESTIMATE from profileCfg/chirpCfg/frameCfg
@@ -121,6 +123,8 @@ uv run radar capture --port <data port> --inspect       # check header length 40
 uv run radar inspect data/raw/capture-20261115-120000.bin
 uv run radar inspect <file.bin> --header-len 44     # force the length used for stats
 uv run radar inspect <file.bin> --points           # list points per frame + range histogram
+uv run radar inspect <file.bin> --targets          # lab: tracked people per frame
+uv run radar inspect <file.bin> --vitals           # lab: heart/breathing rates (health data)
 ```
 
 This reads only the file you name. It doesn't need the radar, and it opens no
@@ -131,6 +135,12 @@ port. It reports:
 - points per frame: min, mean, max, and how many frames had 0 points
 - frames with no points TLV, and the frame numbers of frames whose header
   reports `num_detected_obj > 0` but have no points TLV
+- for a vital-signs lab capture: counts of frames with tracked people,
+  presence flags and vital-signs packets (counts only, no values)
+
+`--vitals` prints one line per vital-signs packet with the heart rate (median
+of the last 10, as TI's visualizer shows it) and breathing rate. These are
+rough estimates and health data: keep them in your terminal.
 
 The stats use `--header-len` if you give it. Otherwise they use the header
 test's verdict, or 40 if the test is inconclusive. The exit status is 0 only
@@ -168,6 +178,22 @@ All integers are little-endian.
 Supported TLV: **type 1, detected points**. Each point is 16 bytes: four
 float32s, x, y, z (m) and velocity (m/s). Other TLV types are kept as raw
 `Tlv(type, payload)` entries in `Frame.tlvs`.
+
+The vital-signs lab uses the same header and TLV header, with these TLVs
+(from TI's docs; not yet seen on the board, details in `tracking.py`):
+
+| Type | Content |
+|---|---|
+| 1010 | target list: 112 bytes per tracked person, x/y/z (observed: z is relative to the sensor height, not the floor) |
+| 1011 | target index: track ID per point of the previous frame |
+| 1012 | target height (max/min z), if sent |
+| 1020 | compressed point cloud, decoded into `Frame.points` (sensor x/y/z) |
+| 1021 | presence flag |
+| 1040 | vital signs: 136 bytes, heart and breathing rates and waveforms |
+
+TI's own parser skips its total-length check for this lab. If a frame's TLVs
+run past `total_packet_len`, `FrameStream` walks the TLVs instead (never past
+the next magic word) and counts it as a length mismatch.
 
 ### Checked against the real board
 

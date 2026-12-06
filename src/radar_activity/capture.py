@@ -15,14 +15,17 @@ from radar_activity.tlv_parser import (
     MAGIC_WORD,
     MAX_FRAME_LEN,
     PACKET_ALIGN,
-    TLV_DETECTED_POINTS,
+    POINT_TLV_TYPES,
     TLV_HEADER_LEN,
+    TLV_VITAL_SIGNS,
+    CorruptFrameError,
     DetectedPoint,
     Frame,
     FrameError,
     FrameStream,
     parse_frame,
 )
+from radar_activity.tracking import LabOutput, decode_lab, is_lab_frame
 
 DATA_BAUD = 921600
 READ_SIZE = 4096
@@ -46,7 +49,8 @@ def _read_chunk(port: ReadablePort) -> bytes:
 
 
 def has_points_tlv(frame: Frame) -> bool:
-    return any(t.type == TLV_DETECTED_POINTS for t in frame.tlvs)
+    """A point cloud TLV: OOB detected points (1) or the lab's compressed points (1020)."""
+    return any(t.type in POINT_TLV_TYPES for t in frame.tlvs)
 
 
 @dataclass
@@ -58,14 +62,22 @@ class CaptureStats:
     missing_points_tlv: int = 0  # ...of which the header claims num_detected_obj > 0
     dropped_bytes: int = 0
     corrupt_frames: int = 0
+    length_mismatches: int = 0  # TLVs ran past total_packet_len; recovered
+    lab_frames: int = 0  # frames with any vital-signs-lab TLV
+    vitals_packets: int = 0
 
     def summary(self) -> str:
-        return (
+        text = (
             f"{self.frames} frames, {self.points} points, {self.bytes_read} bytes | "
             f"no points TLV: {self.no_points_tlv} "
             f"({self.missing_points_tlv} with num_detected_obj > 0) | "
             f"corrupt: {self.corrupt_frames}, dropped bytes: {self.dropped_bytes}"
         )
+        if self.length_mismatches:
+            text += f", length mismatches: {self.length_mismatches}"
+        if self.lab_frames:
+            text += f" | lab frames: {self.lab_frames}, vital-signs packets: {self.vitals_packets}"
+        return text
 
 
 def run_capture(
@@ -100,6 +112,11 @@ def run_capture(
                 for frame in stream.feed(chunk):
                     stats.frames += 1
                     stats.points += len(frame.points)
+                    if is_lab_frame(frame):
+                        stats.lab_frames += 1
+                        stats.vitals_packets += sum(
+                            1 for t in frame.tlvs if t.type == TLV_VITAL_SIGNS
+                        )
                     if not has_points_tlv(frame):
                         stats.no_points_tlv += 1
                         if frame.header.num_detected_obj > 0:
@@ -114,6 +131,7 @@ def run_capture(
                                 warned = True
             stats.dropped_bytes = stream.dropped_bytes
             stats.corrupt_frames = stream.corrupt_frames
+            stats.length_mismatches = stream.length_mismatches
             if now - last_report >= report_interval:
                 dt = now - last_report
                 fps = (stats.frames - frames_at_report) / dt
@@ -254,7 +272,10 @@ class CaptureFileReport:
     missing_points_tlv: list[int] = field(default_factory=list)  # frame numbers
     corrupt_frames: int = 0
     dropped_bytes: int = 0
+    length_mismatches: int = 0
     parsed: list[Frame] = field(default_factory=list, repr=False)
+    lab: list[LabOutput] = field(default_factory=list, repr=False)
+    lab_decode_errors: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
         out = [f"{self.size} bytes", "header length test (40 vs 44):"]
@@ -262,7 +283,7 @@ class CaptureFileReport:
         out.append(f"stats below use header_len={self.header_len} ({self.header_len_source})")
         out.append(
             f"frames parsed: {self.frames} (corrupt: {self.corrupt_frames}, "
-            f"dropped bytes: {self.dropped_bytes})"
+            f"dropped bytes: {self.dropped_bytes}, length mismatches: {self.length_mismatches})"
         )
         types = ", ".join(f"{t}: {n}" for t, n in sorted(self.tlv_types.items())) or "none"
         out.append(f"TLV types seen (type: frames containing it): {types}")
@@ -280,6 +301,11 @@ class CaptureFileReport:
             shown = ", ".join(map(str, missing[:10])) + (" ..." if len(missing) > 10 else "")
             line += f" (frame numbers: {shown})"
         out.append(line)
+        if self.lab_decode_errors:
+            out.append(
+                f"lab TLVs that failed to decode: {len(self.lab_decode_errors)} "
+                f"(first: {self.lab_decode_errors[0]})"
+            )
         return out
 
 
@@ -306,12 +332,18 @@ def inspect_capture(data: bytes, header_len: int | None = None) -> CaptureFileRe
         report.parsed.append(frame)
         report.tlv_types.update({t.type for t in frame.tlvs})
         report.points_per_frame.append(len(frame.points))
+        if is_lab_frame(frame):
+            try:
+                report.lab.append(decode_lab(frame))
+            except CorruptFrameError as e:
+                report.lab_decode_errors.append(f"frame {frame.header.frame_number}: {e}")
         if not has_points_tlv(frame):
             report.no_points_tlv += 1
             if frame.header.num_detected_obj > 0:
                 report.missing_points_tlv.append(frame.header.frame_number)
     report.corrupt_frames = stream.corrupt_frames
     report.dropped_bytes = stream.dropped_bytes
+    report.length_mismatches = stream.length_mismatches
     return report
 
 

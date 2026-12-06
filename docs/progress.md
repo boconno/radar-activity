@@ -28,19 +28,68 @@ to-do list. Update both at the end of each session.
 1. **Build a stable mount** for the board: 1-1.5 m high, 0-15° down tilt,
    the seat 2-4 m in front, nothing metal in front of the antenna face, the
    same edge up as now. Mark the top edge.
+   *2026-12-06:* board placed on a plank on the tank lid under the TV, facing
+   the couch: 40 in (1.02 m) high, level, 6 ft (1.83 m) from the couch.
+   Height is fine; the distance is just under the 2 m NearY TI recommends
+   (see below). Still to do: confirm the distance to a seated chest, confirm
+   the radar chip faces the couch, fix the plank and board in place.
 2. **Check the board revision.** TI's Vital Signs With People Tracking lab
-   needs IWR6843AOP ES2.0 (confirmed) on EVM **Rev F or later** (not checked).
+   needs IWR6843AOP ES2.0 (confirmed) on EVM **Rev F or later**.
+   *Done 2026-12-06:* EVM is **Rev G** (printed on the front, the radar-chip
+   side). The back has the ICBOOST/DCA connectors and no revision.
 3. **Get TI's Radar Toolbox**: the lab's prebuilt binary and
    `vital_signs_AOP_xm.cfg` go in the git-ignored `ti/` folder.
+   *2026-12-06:* downloaded Radar Toolbox 4.30.00.06 to the Mac's
+   `~/Downloads/radar_toolbox_4_30_00_06`. The lab is in
+   `source/ti/examples/Industrial_and_Personal_Electronics/Vital_Signs/Vital_Signs_With_People_Tracking/`:
+   `prebuilt_binaries/vital_signs_tracking_6843AOP_demo.bin` and
+   `chirp_configs/vital_signs_AOP_6m.cfg` (use 6m: the 2m config's boxes end
+   at Y = 1.75-2 m, short of the couch). TI's 6m config sets
+   `sensorPosition 2 0 15`; ours needs a copy with the real mount (1.02 m,
+   no tilt). It already includes `bpmCfg`.
 4. **Paste TI's "Understanding UART Data Output" page** into the chat: it has
    the frame header and the TLV type numbers the lab page leaves out.
+   *Done 2026-12-06:* found in the Toolbox
+   (`software_docs/Understanding_UART_Data_Output_Format.html`), along with
+   TI's visualizer parser (`tools/visualizers/Applications_Visualizer/common/parseTLVs.py`).
+   Findings: same 40-byte header; TLV length = payload only. Vital signs are
+   TLV 1040, 136 bytes: uint16 id, uint16 rangeBin, float breathDeviation,
+   heartRate, breathRate, float[15] heart waveform, float[15] breath
+   waveform. Target list 1010, target index 1011, compressed points 1020,
+   presence 1021. TI's parser skips the total-packet-length check for this
+   demo, so `split_frames` (which relies on it) may need a fallback.
 5. **Code (Claude, offline):** decoders for the lab's TLVs (compressed point
    cloud, target list, target index, presence, vital signs), fake-radar
    frames, tests. Keep the OOB parser working.
+   *Done 2026-12-06:* `tracking.py`, compressed points and the length
+   fallback in `tlv_parser.py`, `inspect --targets/--vitals`, the lab's
+   command names in `LAB_CFG_COMMANDS`. 138 tests pass. The living-room cfg
+   (`ti/vital_signs_AOP_6m_livingroom.cfg`, `sensorPosition 1.02 0 0`) dry-runs
+   cleanly: 37 commands, 6.4% estimated duty cycle.
 6. **Flash the lab firmware** with UniFlash (board in flashing mode). The OOB
    demo can be flashed back later.
+   *Done 2026-12-06* from the Mac; details in observed_board.md ("Flashing").
 7. **Bring-up, same as for the OOB demo:** `send-config --dry-run`, send,
    `capture --inspect`, then an empty-room baseline and a seated test.
+   *2026-12-06:* config accepted (37/37 `Done`); 90 s seated capture: tracked
+   in every frame, 63 vital-signs packets (38 "breathing"). A 2-minute
+   still capture (nothing on the lap): 84 packets, 58 "breathing", in runs;
+   the lab measured the right distance (range bin 39 ~ 2.46 m) throughout.
+   Sideways walk: x = left/right, target z is relative to the sensor
+   height, the person is level with the board. So the gaps look like a weak
+   breathing signal at ~2.4 m, not aim or field of view.
+
+**Next (as of 2026-12-06):**
+
+- Check accuracy: pulse for 30 s and breaths for 60 s during a still
+  capture, compared with `inspect --vitals` (the user compares; values
+  stay out of the repo).
+- Depending on that: move the board closer to the seat (1.2-1.5 m), and/or
+  smooth breathing rate (median of recent "breathing" packets) and add a
+  "moving" status from target speed.
+- Empty-room baseline with the lab firmware.
+- Later ideas for this mount: couch occupancy/sitting time, posture
+  (z is too noisy for this so far), activity around the room.
 
 Open questions: see "Unverified" in [observed_board.md](observed_board.md).
 
@@ -51,6 +100,8 @@ Open questions: see "Unverified" in [observed_board.md](observed_board.md).
   target index per point, a presence flag, and vital signs.
 - Static tracks are only allowed inside `staticBoundaryBox`; TI recommends its
   NearY be at least 2 m, hence the seat 2-4 m from the board.
+  But TI's own `vital_signs_AOP_6m.cfg` uses NearY 0.3, so 1.8-2.3 m to the
+  couch should be fine with that config.
 - `sensorPosition` (height, azimuth tilt, elevation tilt) makes coordinates
   world coordinates, so z becomes height.
 - Chirp: max range 7.2 m, max radial velocity 8.38 m/s, range resolution

@@ -76,6 +76,36 @@ KNOWN_COMMANDS = frozenset(
         "bpmCfgAdvanced",
     ]
 )
+# Command names in TI's vital_signs_AOP_6m.cfg (Vital Signs With People
+# Tracking lab, Radar Toolbox 4.30) that the OOB firmware's help doesn't list.
+# Taken from TI's file, not from the lab firmware's `help` output: replace with
+# that list once it has been seen on the board.
+LAB_CFG_COMMANDS = frozenset(
+    [
+        "pmicCfg",
+        "dynamicRACfarCfg",
+        "staticRACfarCfg",
+        "dynamicRangeAngleCfg",
+        "dynamic2DAngleCfg",
+        "staticRangeAngleCfg",
+        "fineMotionCfg",
+        "antGeometry0",
+        "antGeometry1",
+        "antPhaseRot",
+        "fovCfg",
+        "staticBoundaryBox",
+        "boundaryBox",
+        "sensorPosition",
+        "gatingParam",
+        "stateParam",
+        "allocationParam",
+        "trackingCfg",
+        "presenceBoundaryBox",
+        "maxAcceleration",
+        "vitalsign",
+        "VSRangeIdxCfg",
+    ]
+)
 _PROMPT_RE = re.compile(r"^[\w-]*:/>\s*")  # e.g. "mmwDemo:/>"
 
 Clock = Callable[[], float]
@@ -114,8 +144,9 @@ def parse_cfg(text: str) -> list[str]:
 
 
 def unknown_commands(commands: Iterable[str]) -> list[str]:
-    """Commands whose name is not in KNOWN_COMMANDS. Exact, case-sensitive match."""
-    return [c for c in commands if c.split()[0] not in KNOWN_COMMANDS]
+    """Commands not in KNOWN_COMMANDS or LAB_CFG_COMMANDS. Exact, case-sensitive."""
+    known = KNOWN_COMMANDS | LAB_CFG_COMMANDS
+    return [c for c in commands if c.split()[0] not in known]
 
 
 def is_error(line: str) -> bool:

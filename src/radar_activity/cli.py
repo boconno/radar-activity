@@ -34,6 +34,12 @@ from radar_activity.cli_config import (
 )
 from radar_activity.duty_cycle import check_duty_cycle
 from radar_activity.tlv_parser import FRAME_HEADER_LEN
+from radar_activity.tracking import (
+    lab_summary_lines,
+    targets_lines,
+    vitals_lines,
+    vitals_readings,
+)
 
 DEFAULT_SAVE_DIR = Path("data/raw")
 
@@ -91,7 +97,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--points", action="store_true", help="list each frame's points and a range histogram"
     )
     i.add_argument(
-        "--max-frames", type=int, default=20, help="frames to list with --points (default 20)"
+        "--targets",
+        action="store_true",
+        help="vital-signs lab: list tracked people per frame (m; z relative to the sensor)",
+    )
+    i.add_argument(
+        "--vitals",
+        action="store_true",
+        help="vital-signs lab: list heart and breathing rates (health data: don't paste)",
+    )
+    i.add_argument(
+        "--max-frames",
+        type=int,
+        default=20,
+        help="frames to list with --points/--targets (default 20)",
     )
     return p
 
@@ -99,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_send_config(args: argparse.Namespace, open_port: OpenPort) -> int:
     commands = parse_cfg(args.cfg.read_text())
     for command in unknown_commands(commands):
-        print(f"warning: not in this firmware's help output: {command!r}", file=sys.stderr)
+        print(f"warning: not a known command for either firmware: {command!r}", file=sys.stderr)
     allowed, message = check_duty_cycle(commands, force=args.force)
     print(message, file=sys.stdout if allowed else sys.stderr)
     if not allowed:
@@ -166,6 +185,17 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         for line in range_histogram_lines(report.parsed):
             print(line)
         for line in points_lines(report.parsed, max_frames=args.max_frames):
+            print(line)
+    if report.lab:
+        for line in lab_summary_lines(report.lab):
+            print(line)
+    elif args.targets or args.vitals:
+        print("no vital-signs lab TLVs in this capture")
+    if args.targets and report.lab:
+        for line in targets_lines(report.lab, max_frames=args.max_frames):
+            print(line)
+    if args.vitals and report.lab:
+        for line in vitals_lines(vitals_readings(report.lab)):
             print(line)
     return 0 if report.header_test.verdict is not None else 1
 

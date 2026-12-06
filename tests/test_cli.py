@@ -40,7 +40,7 @@ def test_unknown_commands_warned_on_dry_run(cfg, capsys):
     rc = main(["send-config", cfg("sensorStop\nnotacommand 1\nflushCfg\n"), "--dry-run"], no_port)
     assert rc == 0  # a warning, not a refusal
     err = capsys.readouterr().err
-    assert "warning: not in this firmware's help output: 'notacommand 1'" in err
+    assert "warning: not a known command for either firmware: 'notacommand 1'" in err
     assert "sensorStop" not in err and "flushCfg" not in err
 
 
@@ -182,3 +182,44 @@ def test_inspect_without_points_flag_lists_no_points(tmp_path, capsys):
     capture.write_bytes(b"".join(raw for raw, _ in FakeRadar(seed=9).frames(5)))
     main(["inspect", str(capture)], open_port=no_port)
     assert "points per frame (" not in capsys.readouterr().out
+
+
+def lab_capture(tmp_path):
+    from radar_activity.fake_radar import build_lab_frame, make_target, make_vitals
+
+    frames = [
+        build_lab_frame(n, targets=[make_target(tid=1)], presence=True, vitals=[make_vitals(1)])
+        for n in range(1, 4)
+    ]
+    capture = tmp_path / "lab.bin"
+    capture.write_bytes(b"".join(frames))
+    return str(capture)
+
+
+def test_inspect_lab_capture_prints_counts_only_by_default(tmp_path, capsys):
+    assert main(["inspect", lab_capture(tmp_path)], open_port=no_port) == 0
+    out = capsys.readouterr().out
+    assert "lab output (counts only):" in out
+    assert "vital-signs packets: 3" in out
+    assert "heart/min" not in out and "tracked people per frame" not in out
+
+
+def test_inspect_targets_and_vitals_flags(tmp_path, capsys):
+    rc = main(["inspect", lab_capture(tmp_path), "--targets", "--vitals"], open_port=no_port)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "tracked people per frame (showing 3 of 3 frames):" in out
+    assert "heart/min" in out
+
+
+def test_inspect_vitals_on_oob_capture(tmp_path, capsys):
+    capture = tmp_path / "cap.bin"
+    capture.write_bytes(b"".join(raw for raw, _ in FakeRadar(seed=9).frames(3)))
+    main(["inspect", str(capture), "--vitals"], open_port=no_port)
+    assert "no vital-signs lab TLVs in this capture" in capsys.readouterr().out
+
+
+def test_lab_cfg_command_names_not_warned(cfg, capsys):
+    text = LOW + "sensorPosition 1 0 0\nvitalsign 10 100\nstaticBoundaryBox -1 1 1 2 0 1\n"
+    assert main(["send-config", cfg(text), "--dry-run"], open_port=no_port) == 0
+    assert "warning" not in capsys.readouterr().err

@@ -31,7 +31,10 @@ uv run radar inspect <file.bin>               # offline; reads only that file
 
 ## Layout
 
-- `src/radar_activity/tlv_parser.py`: frame/TLV parser, `FrameStream`, constants
+- `src/radar_activity/tlv_parser.py`: frame/TLV parser, `FrameStream`, constants;
+  also the lab's compressed points and the total-length fallback
+- `src/radar_activity/tracking.py`: vital-signs lab TLVs (targets, presence,
+  vital signs), TI-style smoothing, text output (pure, no I/O)
 - `src/radar_activity/fake_radar.py`: synthetic frames
 - `src/radar_activity/cli_config.py`: .cfg parsing and the CLI send/reply protocol
 - `src/radar_activity/duty_cycle.py`: duty-cycle estimate and the 50% check
@@ -67,6 +70,8 @@ observations.
 - Whether the echo is really the board's (likely, not proven).
 - Which argument positions hold idleTime and rampEndTime in `profileCfg`.
   The 14/8/7 counts match TI's file, but the positions come from SDK docs.
+- All vital-signs lab formats (from TI's docs, not seen on the board yet);
+  see "Unverified" in `docs/observed_board.md`.
 - The sign of z and of x in the living-room mount (there, z = left/right and
   x = up/down; y = out of the board's face, metres and negative velocity =
   approaching are verified).

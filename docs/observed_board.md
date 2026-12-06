@@ -11,6 +11,22 @@ assumption; see "Unverified" below.
 | Platform | xWR68xx |
 | mmWave SDK | 03.06.02.00 |
 | Device | IWR68XX QM non-secure AOP ES 02.00 |
+| EVM revision | Rev G (printed on the front; reported 2026-12-06) |
+| S3 (back) | marked "A" and something like "6". **A = functional** (runs the flashed firmware), **"6" = flashing**: confirmed by a successful flash, 2026-12-06 |
+
+## Flashing (2026-12-06, from the Mac)
+
+- UniFlash for macOS is Intel-only; on Apple silicon it needs Rosetta 2
+  (`softwareupdate --install-rosetta --agree-to-license`).
+- Device entry: **IWR6843AOP** (UniFlash checked the .bin header against it).
+  Port: the CP2105's first port, `/dev/cu.usbserial-<serial>0` (the same
+  interface as `if00`/CLI on the Pi). "Test Connection" doesn't apply to
+  serial and just says it's skipping.
+- First attempt failed with `Received unexpected data` / `Not able to connect
+  to serial port`: the board hadn't been reset after moving S3. The button
+  pressed as NRST didn't reset it; **unplugging and replugging USB did**.
+- Flashed `vital_signs_tracking_6843AOP_demo.bin` (Radar Toolbox 4.30): erase
+  ~13 s, download ~75 s, `Program Load completed successfully`.
 | RF firmware | 06.03.02.06.20.08.11 (patch 00.00.00.00.00.00.00) |
 | mmWaveLink | 01.02.06.06 |
 
@@ -214,3 +230,69 @@ baseline after any change to the mount.
   The counts are confirmed; the positions come from SDK documentation.
 - The sign of z (which wall is +z) in the living-room mount, and whether +x
   is up.
+- Vital Signs With People Tracking lab (sizes, framing and CLI replies are
+  now verified; see the 2026-12-06 sections): whether the heart and
+  breathing rates are accurate; the sign of the target x (which side is +x) and
+  why `sensorPosition`'s height isn't added to target z; whether header
+  `num_detected_obj` equals the decoded compressed-point count; the lab's
+  `help` command list (`LAB_CFG_COMMANDS` comes from TI's cfg file).
+
+## Vital Signs With People Tracking lab: config (2026-12-06, Pi)
+
+`ti/vital_signs_AOP_6m_livingroom.cfg` (TI's `vital_signs_AOP_6m.cfg` with
+`sensorPosition 1.02 0 0`), sent right after the board was plugged in:
+
+- All 37 commands replied `Done`, including every `LAB_CFG_COMMANDS` name.
+  Same reply format as the OOB firmware (the sender needed no changes).
+- `sensorStop` on a fresh boot: `Ignored: Sensor is already stopped`, then `Done`.
+- `sensorStart`: `Debug: Init Calibration Status = 0xffe`, then `Done`.
+
+## Vital Signs With People Tracking lab: first capture (2026-12-06, Pi)
+
+90 s, one person: started on the Pi, walked to the couch (~1.8-2.3 m from
+the board) and sat still facing it.
+
+- 1001 frames (~11/s, matching 90 ms frames), 0 corrupt, 0 dropped bytes,
+  **0 length mismatches**: `total_packet_len` is correct for this lab, so
+  the fallback isn't needed (kept as a safeguard). Header is 40 bytes.
+- TLV types (frames containing each): 1010 target list 1001, 1011 target
+  index 250, 1020 compressed points 249, 1021 presence 1001, 1040 vital
+  signs 63. **1012 (target height) is never sent** by this lab.
+- Every frame had points-TLV/header agreement (0 frames with
+  `num_detected_obj > 0` but no points TLV); 752 frames had no points at
+  all (still scene).
+- Target list, presence and vital-signs payloads all decoded at TI's
+  documented sizes (112 and 136 bytes) with no errors.
+- **The seated person was tracked in 1001/1001 frames, one track ID
+  throughout**, presence = 1 in every frame. (The OOB demo missed a seated
+  person entirely.)
+- Vital-signs packets arrive every **16** frames (frame numbers step by 16)
+  with `vitalsign 15 300`, so ~1.44 s apart. 63 in 90 s. Status as
+  computed by `VitalsSmoother`: breathing 38, low breathing motion 25.
+  Whether the rates are accurate is not checked yet.
+- The low-breathing packets came in runs during the seated part (longest:
+  9 packets, ~13 s), not only while sitting down. Breathing deviation sat
+  mostly between 0 and ~0.045, i.e. close to TI's 0.02 threshold. Breathing
+  rate jumped a lot between consecutive packets and looks quantised;
+  heart rate (median of 10) was steady. Values aren't recorded here.
+
+## Vital Signs lab: axes in the TV-shelf mount (2026-12-06)
+
+Board on the tank lid under the TV, 1.02 m high, facing the couch. A person
+walked slowly sideways along the front of the couch and back (30 s,
+target list sampled every 20th frame):
+
+- **x = left/right**: x swept from about -0.8 to +1.7 m. This mount matches
+  the lab's convention (unlike the 2026-11-22 mount, where x was up/down).
+- y (out of the face) stayed 1.6-2.15 m: the couch front is ~1.65-1.95 m
+  out, consistent with the measured 6 ft.
+- z stayed between -0.8 and +0.4, mostly near 0, for a standing, walking
+  person. Seated (earlier capture): z = 0.19. **The target z is relative to
+  the sensor height, not the floor**: the same capture's points (sensor
+  frame) 1-3 m out averaged z = -0.01 (15884 points), matching the target z,
+  although `sensorPosition 1.02 0 0` was sent. So the person was level with
+  the board, well inside `fovCfg`'s ±20° elevation. z is noisy (±0.4 m), so
+  it can't tell sitting from standing as is.
+- Vital-signs range bin 39 matches the seated person's range (~2.5 m) if a
+  bin is ~6.3 cm (128-point range FFT of this chirp), not the 8.4 cm
+  quoted in TI's guide (that's the range resolution).
