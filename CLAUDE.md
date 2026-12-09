@@ -84,8 +84,10 @@ observations.
 
 ## Progress
 
-`docs/progress.md` holds the current status and next steps (currently:
-moving to TI's Vital Signs With People Tracking lab to detect seated people).
+`docs/progress.md` holds the current status and next steps (currently: the
+lab runs and the Pi recorder is deployed; next is the vitals accuracy check).
+Hands-on procedures (flashing, replugging, the recorder) are in the
+`radar-ops` skill (`.claude/skills/radar-ops/`).
 Read it at the start of a session, and update it at the end.
 
 Verified on 2026-11-21 (no longer assumptions): header is 40 bytes, TLV
