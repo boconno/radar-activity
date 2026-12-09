@@ -1,0 +1,12 @@
+#!/bin/sh
+# Inspect the newest hourly recording, as the radar user (the folder is owner-only):
+#   sudo radar-inspect                 counts only: safe to paste
+#   sudo radar-inspect --targets       positions of tracked people
+#   sudo radar-inspect --vitals        heart and breathing rates: health data, don't paste
+# Installed to /usr/local/bin by setup.sh.
+set -eu
+DIR=/var/lib/radar-activity/raw
+[ "$(id -u)" -eq 0 ] || { echo "error: run with sudo" >&2; exit 2; }
+latest=$(ls -t "$DIR"/capture-*Z.bin 2>/dev/null | head -1)
+[ -n "$latest" ] || { echo "no recordings in $DIR yet" >&2; exit 1; }
+exec runuser -u radar -- /opt/radar-activity/.venv/bin/radar inspect "$latest" "$@"

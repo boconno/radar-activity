@@ -141,6 +141,11 @@ def run_capture(
     except KeyboardInterrupt:
         pass
     out(f"done: {stats.summary()}")
+    if stats.bytes_read == 0:
+        out(
+            "WARNING: no data at all from the radar. It isn't running: send the config "
+            "(after unplugging and replugging the board), then capture again."
+        )
     return stats
 
 

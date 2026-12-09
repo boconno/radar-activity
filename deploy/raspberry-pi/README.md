@@ -1,0 +1,114 @@
+# Always-on radar recorder on the Raspberry Pi
+
+`radar-recorder` records everything the radar sends, around the clock, into hourly
+files on the Pi, so recordings don't depend on an SSH session. It shares the Pi with
+whoop-pipeline and amex-pipeline and never touches their users, files or services.
+
+Commands are marked **Mac** or **Pi**. Output marked *safe to paste* holds only names,
+counts and statuses.
+
+## How it is set up
+
+| What | Where | Who can read it |
+|---|---|---|
+| Code | `/opt/radar-activity` (a clone of a git bundle) | everyone; only root can change it |
+| Recordings: `capture-YYYYMMDDTHHZ.bin`, one per UTC hour | `/var/lib/radar-activity/raw/` | the `radar` user only (0700). They include vital signs |
+| Radar config | `/etc/radar-activity/radar.cfg` (your copy) | everyone |
+| Settings (no secrets) | `/etc/radar-activity/settings.env` (from `settings.env` here) | everyone |
+| Status for pipeline-monitor: hours, results, frame counts | `/var/lib/pipeline-status/radar/status.json` | `radar` and the `pipeline-status` group (0640) |
+
+- **`radar`** is a system user with no password, no login shell and no home folder.
+- **`radar-recorder`** starts at boot (after network time is synced). On start it
+  listens for a few seconds: if the radar is already streaming it just records,
+  otherwise it sends `radar.cfg` (after the usual duty-cycle check).
+- If the radar goes silent for 60 s it sends the config once more; if that doesn't
+  help, it stops and systemd tries again every 2 minutes. The lab firmware only accepts
+  a new config after a restart, so if it keeps failing: **unplug and replug the board**.
+- Files older than **30 days** are deleted at each new hour (`RADAR_RETENTION_DAYS`).
+  At ~11 frames/s that's roughly 200-250 MB a day, so up to about 7.5 GB.
+- Sandboxed: read-only system and code, no network, no home folders, no capabilities,
+  and access only to USB serial devices (`dialout` group for this service only).
+  Memory capped at 250 MB, lower CPU and disk priority.
+- **pipeline-monitor:** each UTC hour is one "run": success if frames arrived, failure
+  (`NoRadarData`, `PortNotFound`, `ConfigError`, ...) otherwise. Only counts and times.
+
+**While the recorder runs, don't run `radar capture` or `radar send-config` by hand**:
+two programs reading one serial port each get half the data. Stop it first
+(`sudo systemctl stop radar-recorder`) and start it again afterwards.
+
+## 0. Check the Pi has room (Pi)
+
+```sh
+uname -m
+df -h /var/lib
+free -h
+```
+*Safe to paste.* You want `aarch64` and at least ~10 GB free on `/var/lib`.
+
+## 1. Copy the code over (Mac, then Pi)
+
+The code travels as a git bundle: committed files only, never `data/` or `ti/`.
+```sh
+git -C ~/projects/radar-activity bundle create ~/radar-activity.bundle main     # Mac
+scp ~/radar-activity.bundle <user>@<pi>.local:                                   # Mac
+rm ~/radar-activity.bundle                                                       # Mac
+```
+```sh
+sudo git clone -q -b main ~/radar-activity.bundle /opt/radar-activity           # Pi
+less /opt/radar-activity/deploy/raspberry-pi/setup.sh                           # Pi: read it first
+sudo /opt/radar-activity/deploy/raspberry-pi/setup.sh                           # Pi
+rm ~/radar-activity.bundle                                                      # Pi
+```
+The first run creates the `radar` user and installs everything, but doesn't start the
+recorder yet (no config). *Safe to paste:* its output.
+
+## 2. Add the status folder for pipeline-monitor (Pi)
+
+Order matters: the `radar` user must exist (step 1), and the folder must exist before
+the recorder starts, or its sandbox can't write there.
+
+1. Add the entry: `sudo -e /etc/pipeline-monitor/pipelines.toml`
+   ```toml
+   [[pipeline]]
+   name = "radar"
+   unit = "radar-recorder.service"
+   user = "radar"
+   ```
+2. Re-run pipeline-monitor's `setup.sh` from a fresh clone of its bundle, **without**
+   `--key` (see pipeline-monitor's `deploy/raspberry-pi/README.md`).
+
+## 3. Add the radar config and start (Pi)
+
+The config is a copy of TI's lab config with your mount's `sensorPosition`; it stays out
+of the repo, so copy it in by hand:
+```sh
+sudo install -o root -g root -m 0644 ~/radar-activity/ti/vital_signs_AOP_6m_livingroom.cfg /etc/radar-activity/radar.cfg
+sudo /opt/radar-activity/deploy/raspberry-pi/setup.sh
+```
+*Safe to paste:* the output. It ends with the service status.
+
+## 4. Check it (Pi)
+
+```sh
+sudo systemd-analyze verify /etc/systemd/system/radar-recorder.service
+systemd-analyze security radar-recorder --no-pager | tail -1
+systemctl status radar-recorder --no-pager --lines=0
+sudo -u monitor pipelines
+sudo radar-inspect | tail -8
+```
+*Safe to paste:* all of it. `pipelines` shows `radar` as `unknown` or running until the
+first full hour ends. `radar-inspect` without options prints counts only.
+`sudo radar-inspect --vitals | tail` shows heart and breathing rates: health data, read
+it yourself.
+
+## Updating (Mac, then Pi)
+
+Merge to `main` first, then:
+```sh
+git -C ~/projects/radar-activity bundle create ~/radar-activity.bundle main     # Mac
+scp ~/radar-activity.bundle <user>@<pi>.local:                                   # Mac
+sudo /opt/radar-activity/deploy/raspberry-pi/update.sh ~/radar-activity.bundle  # Pi
+rm ~/radar-activity.bundle                                                      # Pi (and Mac)
+```
+To change the config: edit with `sudo -e /etc/radar-activity/radar.cfg`, unplug and
+replug the board, then `sudo systemctl restart radar-recorder`.

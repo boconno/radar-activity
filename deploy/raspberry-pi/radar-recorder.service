@@ -1,0 +1,68 @@
+# Records the radar's output around the clock into hourly files (see README.md).
+# Installed to /etc/systemd/system/ by setup.sh.
+[Unit]
+Description=radar-activity: record the TI radar's output (hourly files, 30-day retention)
+# The Pi has no battery-backed clock: wait for network time so file names and the
+# pipeline-monitor status get the right hour.
+Wants=time-sync.target
+After=time-sync.target
+# Keep retrying (every RestartSec) while the radar is unplugged or silent.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+# Serial ports (/dev/ttyUSB*) belong to the dialout group. Only this service gets it.
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/radar-activity
+EnvironmentFile=/etc/radar-activity/settings.env
+ExecStart=/opt/radar-activity/.venv/bin/radar record --cfg ${RADAR_CFG} --dir ${RADAR_DATA_DIR} --retention-days ${RADAR_RETENTION_DAYS} --status-dir ${RADAR_STATUS_DIR}
+Restart=on-failure
+RestartSec=120
+
+# Private data folder: /var/lib/radar-activity, owner-only. Recordings include vital signs.
+StateDirectory=radar-activity
+StateDirectoryMode=0700
+UMask=0077
+
+# Shared Pi (4 GB): the recorder needs little; cap it and yield CPU and disk.
+MemoryHigh=150M
+MemoryMax=250M
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+# Sandboxing: read-only system and code, writes only to its own folders, no network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# pipeline-monitor's status folder. The leading '-': start even if it doesn't exist yet.
+ReadWritePaths=-/var/lib/pipeline-status/radar
+ProtectHome=yes
+PrivateTmp=yes
+# Devices: only USB serial ports (plus /dev/null and friends).
+DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

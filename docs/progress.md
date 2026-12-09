@@ -79,6 +79,13 @@ to-do list. Update both at the end of each session.
    height, the person is level with the board. So the gaps look like a weak
    breathing signal at ~2.4 m, not aim or field of view.
 
+**2026-12-08:** always-on recorder written (`radar record`, the
+`radar-recorder` service in `deploy/raspberry-pi/`, pipeline-monitor status
+as pipeline `radar`, hourly files, 30-day retention). Not deployed yet; the
+deploy README lists the Pi steps. After deploying, add `radar` to the
+deployed list in ~/projects/pipeline-monitor/docs/plan.md (from a
+pipeline-monitor session).
+
 **Next (as of 2026-12-06):**
 
 - Check accuracy: pulse for 30 s and breaths for 60 s during a still

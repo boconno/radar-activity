@@ -1,4 +1,4 @@
-"""``radar`` command line: ``send-config``, ``capture`` and ``inspect``.
+"""``radar`` command line: ``send-config``, ``capture``, ``inspect`` and ``record``.
 
 No port is opened unless you pass ``--port`` explicitly. There is no default
 device path. ``--port`` accepts anything pyserial's ``serial_for_url`` does,
@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import logging
+import signal
 import sys
 from collections.abc import Callable
 from datetime import datetime
@@ -33,6 +35,7 @@ from radar_activity.cli_config import (
     unknown_commands,
 )
 from radar_activity.duty_cycle import check_duty_cycle
+from radar_activity.recorder import Recorder, RecorderSettings
 from radar_activity.tlv_parser import FRAME_HEADER_LEN
 from radar_activity.tracking import (
     lab_summary_lines,
@@ -112,7 +115,48 @@ def build_parser() -> argparse.ArgumentParser:
         default=20,
         help="frames to list with --points/--targets (default 20)",
     )
+    r = sub.add_parser(
+        "record",
+        help="configure the radar and record continuously into hourly files (the Pi service)",
+    )
+    r.add_argument("--cfg", type=Path, required=True, help="config to send if not streaming")
+    r.add_argument("--dir", type=Path, required=True, help="folder for the hourly files")
+    r.add_argument("--retention-days", type=int, default=30)
+    r.add_argument("--status-dir", type=Path, help="pipeline-monitor status folder")
+    r.add_argument("--cli-port", help="default: found by USB id (CP2105, interface 0)")
+    r.add_argument("--data-port", help="default: found by USB id (CP2105, interface 1)")
+    r.add_argument("--silence", type=float, default=60.0, help="seconds without data (default 60)")
+    r.add_argument("--duration", type=float, help="stop after this many seconds")
     return p
+
+
+def cmd_record(args: argparse.Namespace, open_port: OpenPort) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    log = logging.getLogger("radar.record")
+    if args.retention_days < 1:
+        print("error: --retention-days must be at least 1", file=sys.stderr)
+        return 2
+
+    def on_sigterm(signum: int, frame: object) -> None:
+        raise KeyboardInterrupt  # systemctl stop: close the hour cleanly
+
+    signal.signal(signal.SIGTERM, on_sigterm)
+    settings = RecorderSettings(
+        cfg_path=args.cfg,
+        out_dir=args.dir,
+        retention_days=args.retention_days,
+        status_dir=args.status_dir,
+        cli_port=args.cli_port,
+        data_port=args.data_port,
+        silence_seconds=args.silence,
+        duration=args.duration,
+    )
+    try:
+        Recorder(settings, open_port).run()
+    except Exception as e:
+        log.error("stopped: %s: %s", type(e).__name__, e)
+        return 1
+    return 0
 
 
 def cmd_send_config(args: argparse.Namespace, open_port: OpenPort) -> int:
@@ -206,6 +250,8 @@ def main(argv: list[str] | None = None, open_port: OpenPort = open_serial) -> in
         return cmd_send_config(args, open_port)
     if args.command == "inspect":
         return cmd_inspect(args)
+    if args.command == "record":
+        return cmd_record(args, open_port)
     return cmd_capture(args, open_port)
 
 

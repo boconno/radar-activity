@@ -33,6 +33,8 @@ src/radar_activity/
   cli_config.py   # .cfg parsing and the CLI-port command/reply protocol
   duty_cycle.py   # transmit duty-cycle ESTIMATE from profileCfg/chirpCfg/frameCfg
   capture.py      # data-port capture stats and header-length inspection
+  recorder.py     # `radar record`: always-on recorder (hourly files, retention)
+  status.py       # pipeline-monitor status file (counts and times only)
   cli.py          # the `radar` command
 docs/
   observed_board.md  # what has actually been seen on the real board
@@ -145,6 +147,17 @@ rough estimates and health data: keep them in your terminal.
 The stats use `--header-len` if you give it. Otherwise they use the header
 test's verdict, or 40 if the test is inconclusive. The exit status is 0 only
 when the header test reaches a verdict.
+
+### Recording around the clock (Pi service)
+
+```sh
+uv run radar record --cfg radar.cfg --dir data/raw --duration 60   # a short manual run
+```
+
+`radar record` finds the radar's ports by USB id, sends the config only if the radar
+isn't already streaming, and writes `capture-YYYYMMDDTHHZ.bin` per UTC hour, deleting
+files older than `--retention-days` (30). On the Pi it runs as the `radar-recorder`
+service: see [deploy/raspberry-pi/README.md](deploy/raspberry-pi/README.md).
 
 ## CLI reply format (observed)
 
