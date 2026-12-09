@@ -10,7 +10,7 @@
 #   /opt/radar-activity                 the code, owned by root: the service can't change it
 #   /var/lib/radar-activity/raw         hourly recordings, owned by "radar", mode 0700
 #   /etc/radar-activity/settings.env    settings (no secrets)
-#   /etc/radar-activity/radar.cfg       the radar config: you copy it there (README step 2)
+#   /etc/radar-activity/radar.cfg       the radar config: you copy it there (README step 3)
 set -euo pipefail
 
 APP=/opt/radar-activity
@@ -55,7 +55,7 @@ echo "== service"
 install -o root -g root -m 0644 "$HERE/$SERVICE.service" "/etc/systemd/system/$SERVICE.service"
 systemctl daemon-reload
 if [[ ! -f $ETC/radar.cfg ]]; then
-  echo "   $ETC/radar.cfg is missing: copy your config there (README step 2), then run"
+  echo "   $ETC/radar.cfg is missing: copy your config there (README step 3), then run"
   echo "   this script again. The recorder is installed but not started."
   exit 0
 fi

@@ -81,10 +81,13 @@ to-do list. Update both at the end of each session.
 
 **2026-12-08:** always-on recorder written (`radar record`, the
 `radar-recorder` service in `deploy/raspberry-pi/`, pipeline-monitor status
-as pipeline `radar`, hourly files, 30-day retention). Not deployed yet; the
-deploy README lists the Pi steps. After deploying, add `radar` to the
+as pipeline `radar`, hourly files, 30-day retention). **Deployed
+2026-12-08** from `main` (`b125f7c`): service running (~15 MB), config sent
+after a replug, pipeline-monitor shows `radar` with daemon running.
+`systemd-analyze verify`: clean; `security`: 0.8 SAFE. Still to do: add `radar` to the
 deployed list in ~/projects/pipeline-monitor/docs/plan.md (from a
-pipeline-monitor session).
+pipeline-monitor session). setup.sh wasn't executable in `b125f7c`
+(run it with `sudo bash` until the fix is deployed).
 
 **Next (as of 2026-12-06):**
 
