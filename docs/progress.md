@@ -89,6 +89,13 @@ deployed list in ~/projects/pipeline-monitor/docs/plan.md (from a
 pipeline-monitor session). setup.sh wasn't executable in `b125f7c`
 (run it with `sudo bash` until the fix is deployed).
 
+**2026-12-09:** hourly activity totals for pipeline-monitor's charts
+(`summary.py`): presence share and people tracked per UTC hour, written to
+`RADAR_SUMMARY_DIR` (`/var/lib/pipeline-summary/radar`) when each hour closes. Not
+deployed yet. Deploy after pipeline-monitor's `setup.sh` creates the folder; the
+unit gained `--summary-dir` and an optional `ReadWritePaths`. Note: the presence
+TLV's format is from TI's docs, not yet confirmed on the board.
+
 **Next (as of 2026-12-06):**
 
 - Check accuracy: pulse for 30 s and breaths for 60 s during a still

@@ -35,6 +35,7 @@ src/radar_activity/
   capture.py      # data-port capture stats and header-length inspection
   recorder.py     # `radar record`: always-on recorder (hourly files, retention)
   status.py       # pipeline-monitor status file (counts and times only)
+  summary.py      # pipeline-monitor chart totals: hourly presence share, people tracked
   cli.py          # the `radar` command
 docs/
   observed_board.md  # what has actually been seen on the real board

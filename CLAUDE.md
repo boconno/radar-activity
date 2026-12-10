@@ -45,6 +45,9 @@ uv run radar inspect <file.bin>               # offline; reads only that file
   (probe, configure, hourly files, retention, silence watchdog)
 - `src/radar_activity/status.py`: pipeline-monitor status file (counts and
   times only; contract in ~/projects/pipeline-monitor/docs/status-contract.md)
+- `src/radar_activity/summary.py`: pipeline-monitor chart totals, per hour: presence
+  share and people tracked (never positions or vitals; contract in
+  ~/projects/pipeline-monitor/docs/summary-contract.md)
 - `deploy/raspberry-pi/`: the `radar-recorder` service, setup/update scripts,
   `radar-inspect` helper, deploy README (Pi steps run by the user)
 - `src/radar_activity/cli.py`: the `radar` command. `main(argv, open_port=...)`

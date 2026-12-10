@@ -17,7 +17,7 @@ Group=radar
 SupplementaryGroups=dialout
 WorkingDirectory=/opt/radar-activity
 EnvironmentFile=/etc/radar-activity/settings.env
-ExecStart=/opt/radar-activity/.venv/bin/radar record --cfg ${RADAR_CFG} --dir ${RADAR_DATA_DIR} --retention-days ${RADAR_RETENTION_DAYS} --status-dir ${RADAR_STATUS_DIR}
+ExecStart=/opt/radar-activity/.venv/bin/radar record --cfg ${RADAR_CFG} --dir ${RADAR_DATA_DIR} --retention-days ${RADAR_RETENTION_DAYS} --status-dir ${RADAR_STATUS_DIR} --summary-dir ${RADAR_SUMMARY_DIR}
 Restart=on-failure
 RestartSec=120
 
@@ -38,6 +38,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # pipeline-monitor's status folder. The leading '-': start even if it doesn't exist yet.
 ReadWritePaths=-/var/lib/pipeline-status/radar
+# pipeline-monitor's summary folder (hourly activity totals), also optional.
+ReadWritePaths=-/var/lib/pipeline-summary/radar
 ProtectHome=yes
 PrivateTmp=yes
 # Devices: only USB serial ports (plus /dev/null and friends).

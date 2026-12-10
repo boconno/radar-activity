@@ -10,8 +10,9 @@ Run by the ``radar-recorder`` service on the Pi (deploy/raspberry-pi/). In order
    needs a power-cycled board for a new config, so a failed config is reported, not retried
    in a loop here.
 3. Append every byte to ``<dir>/capture-YYYYMMDDTHHZ.bin`` (UTC hour, mode 0600 via the
-   service's umask). At each new hour: close the file, report the hour to pipeline-monitor,
-   delete files older than the retention period.
+   service's umask). At each new hour: close the file, report the hour to pipeline-monitor
+   (its status, and the hour's activity totals: see summary.py), delete files older than
+   the retention period.
 4. If no bytes arrive for ``silence_seconds``, send the config once more (the board may
    have restarted). If it stays silent, raise ``NoRadarData``: the service exits and
    systemd restarts it.
@@ -35,6 +36,7 @@ from radar_activity.capture import DATA_BAUD, Clock, ReadablePort, _read_chunk
 from radar_activity.cli_config import CLI_BAUD, parse_cfg, send_config
 from radar_activity.duty_cycle import check_duty_cycle
 from radar_activity.status import Now, StatusFile, utc_now
+from radar_activity.summary import HourActivity, SummaryFile
 from radar_activity.tlv_parser import FrameStream
 
 log = logging.getLogger(__name__)
@@ -69,6 +71,7 @@ class RecorderSettings:
     out_dir: Path
     retention_days: int = 30
     status_dir: Path | None = None
+    summary_dir: Path | None = None
     cli_port: str | None = None
     data_port: str | None = None
     probe_seconds: float = 3.0
@@ -108,6 +111,7 @@ class Hour:
     file: BinaryIO
     frames: int = 0
     bytes: int = 0
+    activity: HourActivity = field(default_factory=HourActivity)
 
 
 @dataclass
@@ -118,6 +122,7 @@ class Recorder:
     now: Now = utc_now
     globber: Callable[[str], list[str]] = glob.glob
     status: StatusFile = field(init=False)
+    summary: SummaryFile = field(init=False)
     stream: FrameStream = field(default_factory=FrameStream, init=False)
     hour: Hour | None = field(default=None, init=False)
     hours_completed: int = field(default=0, init=False)
@@ -125,6 +130,7 @@ class Recorder:
 
     def __post_init__(self) -> None:
         self.status = StatusFile(self.settings.status_dir, now=self.now)
+        self.summary = SummaryFile(self.settings.summary_dir, now=self.now)
 
     # --- radar ---------------------------------------------------------------------
 
@@ -185,6 +191,7 @@ class Recorder:
             if not ok:
                 failed_step, error_type = "record", NoRadarData.__name__
         self.status.finish_run(t, status, hour.frames, failed_step, error_type)
+        self.summary.add_hour(hour.started_at, hour.activity)
         log.info("hour %s: %d frames, %d bytes, %s", hour.key, hour.frames, hour.bytes, status)
 
     def _write(self, data: bytes) -> None:
@@ -200,7 +207,9 @@ class Recorder:
         if data:
             self.hour.file.write(data)
             self.hour.bytes += len(data)
-            self.hour.frames += len(self.stream.feed(data))
+            frames = self.stream.feed(data)
+            self.hour.frames += len(frames)
+            self.hour.activity.observe(frames)
             self.status.update_running(self.hour.frames)
 
     # --- main loop -----------------------------------------------------------------

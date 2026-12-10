@@ -123,6 +123,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--dir", type=Path, required=True, help="folder for the hourly files")
     r.add_argument("--retention-days", type=int, default=30)
     r.add_argument("--status-dir", type=Path, help="pipeline-monitor status folder")
+    r.add_argument(
+        "--summary-dir",
+        type=lambda v: Path(v) if v else None,  # empty (an unset setting): no summary
+        help="pipeline-monitor summary folder (hourly activity totals)",
+    )
     r.add_argument("--cli-port", help="default: found by USB id (CP2105, interface 0)")
     r.add_argument("--data-port", help="default: found by USB id (CP2105, interface 1)")
     r.add_argument("--silence", type=float, default=60.0, help="seconds without data (default 60)")
@@ -146,6 +151,7 @@ def cmd_record(args: argparse.Namespace, open_port: OpenPort) -> int:
         out_dir=args.dir,
         retention_days=args.retention_days,
         status_dir=args.status_dir,
+        summary_dir=args.summary_dir,
         cli_port=args.cli_port,
         data_port=args.data_port,
         silence_seconds=args.silence,

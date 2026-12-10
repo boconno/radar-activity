@@ -16,6 +16,7 @@ counts and statuses.
 | Radar config | `/etc/radar-activity/radar.cfg` (your copy) | everyone |
 | Settings (no secrets) | `/etc/radar-activity/settings.env` (from `settings.env` here) | everyone |
 | Status for pipeline-monitor: hours, results, frame counts | `/var/lib/pipeline-status/radar/status.json` | `radar` and the `pipeline-status` group (0640) |
+| Chart totals for pipeline-monitor: hourly presence share and people tracked | `/var/lib/pipeline-summary/radar/summary.json` | `radar` and the `pipeline-summary` group (0640) |
 
 - **`radar`** is a system user with no password, no login shell and no home folder.
 - **`radar-recorder`** starts at boot (after network time is synced). On start it
@@ -31,6 +32,12 @@ counts and statuses.
   Memory capped at 250 MB, lower CPU and disk priority.
 - **pipeline-monitor:** each UTC hour is one "run": success if frames arrived, failure
   (`NoRadarData`, `PortNotFound`, `ConfigError`, ...) otherwise. Only counts and times.
+  At each hour's end it also writes that hour's **activity totals** for the dashboard's
+  charts: the percent of frames with the presence flag set, and the average number of
+  people tracked (`src/radar_activity/summary.py`, last 30 days kept). Never positions,
+  heights or vital signs. The folder comes from pipeline-monitor's `setup.sh`; until it
+  exists nothing is written. Check after an hour: `sudo -u monitor-data pipeline-summaries`
+  (*safe to paste*: series names, point counts and dates; never paste `summary.json`).
 
 **While the recorder runs, don't run `radar capture` or `radar send-config` by hand**:
 two programs reading one serial port each get half the data. Stop it first
