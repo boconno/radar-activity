@@ -8,6 +8,9 @@ Wants=time-sync.target
 After=time-sync.target
 # Keep retrying (every RestartSec) while the radar is unplugged or silent.
 StartLimitIntervalSec=0
+# If the radar froze (exit status 3), power-cycle its USB hub before the next try.
+# radar-usb-reset checks the status itself and is limited to one run per 10 minutes.
+OnFailure=radar-usb-reset.service
 
 [Service]
 Type=simple

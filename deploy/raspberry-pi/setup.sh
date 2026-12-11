@@ -25,7 +25,7 @@ UV_VERSION=0.13.5 # the same version amex-pipeline's setup installs
 [[ -f $APP/pyproject.toml ]] || { echo "error: clone the repo to $APP first" >&2; exit 2; }
 
 echo "== packages"
-apt-get install -y --no-install-recommends git curl ca-certificates python3
+apt-get install -y --no-install-recommends git curl ca-certificates python3 uhubctl
 
 echo "== uv $UV_VERSION"
 if [[ $(uv --version 2>/dev/null | awk '{print $2}') != "$UV_VERSION" ]]; then
@@ -53,6 +53,8 @@ install -o root -g root -m 0755 "$HERE/radar-inspect" /usr/local/bin/radar-inspe
 
 echo "== service"
 install -o root -g root -m 0644 "$HERE/$SERVICE.service" "/etc/systemd/system/$SERVICE.service"
+# Power-cycles the radar's USB hub when it freezes; started only by the recorder's OnFailure=.
+install -o root -g root -m 0644 "$HERE/radar-usb-reset.service" /etc/systemd/system/radar-usb-reset.service
 systemctl daemon-reload
 if [[ ! -f $ETC/radar.cfg ]]; then
   echo "   $ETC/radar.cfg is missing: copy your config there (README step 3), then run"

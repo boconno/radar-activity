@@ -14,8 +14,10 @@ import pytest
 from fakes import FakeCliPort, FakeClock, FakeDataPort
 
 from radar_activity.cli import main
+from radar_activity.cli_config import CommandFailed, CommandTimeout
 from radar_activity.fake_radar import build_lab_frame, make_vitals
 from radar_activity.recorder import (
+    EXIT_NEEDS_POWER_CYCLE,
     ConfigRefused,
     NoRadarData,
     PortNotFound,
@@ -324,6 +326,35 @@ def test_record_command_reports_failure_by_type(tmp_path, monkeypatch, caplog):
     with caplog.at_level(logging.ERROR):
         assert main(args, open_port=None) == 1
     assert "stopped: ConfigRefused" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("error", "rc"),
+    [
+        # Only a power-cycle helps: radar-usb-reset.service runs on exit status 3.
+        (NoRadarData("silent"), EXIT_NEEDS_POWER_CYCLE),
+        (CommandTimeout("sensorStart", [], "no Done"), EXIT_NEEDS_POWER_CYCLE),
+        (
+            CommandFailed("sensorStart", ["Error"], "radar reported an error"),
+            EXIT_NEEDS_POWER_CYCLE,
+        ),
+        # A power-cycle wouldn't help (or the ports vanished, so it already happened).
+        (ConfigRefused("duty cycle"), 1),
+        (PortNotFound("no ports"), 1),
+        (OSError("device disconnected"), 1),
+    ],
+)
+def test_record_command_exit_status_asks_for_a_power_cycle(tmp_path, monkeypatch, error, rc):
+    monkeypatch.setattr("signal.signal", lambda *a: None)
+
+    def run(self):
+        raise error
+
+    monkeypatch.setattr(Recorder, "run", run)
+    cfg = tmp_path / "radar.cfg"
+    cfg.write_text(CFG)
+    args = ["record", "--cfg", str(cfg), "--dir", str(tmp_path / "raw")]
+    assert main(args, open_port=None) == rc
 
 
 def test_capture_warns_when_no_data(capsys):

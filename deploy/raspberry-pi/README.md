@@ -24,7 +24,14 @@ counts and statuses.
   otherwise it sends `radar.cfg` (after the usual duty-cycle check).
 - If the radar goes silent for 60 s it sends the config once more; if that doesn't
   help, it stops and systemd tries again every 2 minutes. The lab firmware only accepts
-  a new config after a restart, so if it keeps failing: **unplug and replug the board**.
+  a new config after a power-up, so when the radar froze (silent after the resend, or a
+  config command failed) the recorder exits with status 3 and **`radar-usb-reset`**
+  power-cycles its USB hub with `uhubctl` (hub `RADAR_USB_HUB`, 3 on this Pi 5), the same
+  as a replug. The next try 2 minutes later configures the freshly powered radar. It runs
+  as root (switching hub power needs it), sandboxed with no capabilities or network, at
+  most once per 10 minutes. On a Pi 5 every USB port switches together, so anything else
+  on USB drops for a few seconds. Test it: `sudo systemctl start radar-usb-reset` (Pi).
+  If it keeps failing anyway: **unplug and replug the board**.
 - Files older than **30 days** are deleted at each new hour (`RADAR_RETENTION_DAYS`).
   At ~11 frames/s that's roughly 200-250 MB a day, so up to about 7.5 GB.
 - Sandboxed: read-only system and code, no network, no home folders, no capabilities,

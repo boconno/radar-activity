@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from radar_activity.capture import DATA_BAUD, Clock, ReadablePort, _read_chunk
-from radar_activity.cli_config import CLI_BAUD, parse_cfg, send_config
+from radar_activity.cli_config import CLI_BAUD, ConfigError, parse_cfg, send_config
 from radar_activity.duty_cycle import check_duty_cycle
 from radar_activity.status import Now, StatusFile, utc_now
 from radar_activity.summary import HourActivity, SummaryFile
@@ -63,6 +63,17 @@ class ConfigRefused(RecorderError):
 
 class NoRadarData(RecorderError):
     """The data port stayed silent, even after sending the config again."""
+
+
+# Exit status of `radar record` when only cutting the radar's power will help: it stayed
+# silent after a resend, or didn't complete a config command (the lab firmware takes a
+# config once per power-up). systemd then starts radar-usb-reset.service (OnFailure=),
+# which power-cycles the USB ports; see deploy/raspberry-pi/README.md.
+EXIT_NEEDS_POWER_CYCLE = 3
+
+
+def needs_power_cycle(error: Exception) -> bool:
+    return isinstance(error, NoRadarData | ConfigError)
 
 
 @dataclass

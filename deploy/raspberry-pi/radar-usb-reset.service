@@ -1,0 +1,44 @@
+# Power-cycles the radar's USB hub when radar-recorder fails because the radar froze (see
+# radar-usb-reset). Started by radar-recorder.service's OnFailure=; never enabled itself.
+# Installed to /etc/systemd/system/ by setup.sh.
+[Unit]
+Description=radar-activity: power-cycle the radar's USB hub after the radar froze
+# At most one start per 10 minutes, so a dead radar can't power-cycle USB in a loop.
+StartLimitIntervalSec=600
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+# Root, because switching hub power needs it; everything else is taken away below.
+EnvironmentFile=/etc/radar-activity/settings.env
+ExecStart=/opt/radar-activity/deploy/raspberry-pi/radar-usb-reset
+TimeoutStartSec=60
+UMask=0077
+
+# Sandboxing: read-only system, no network, no capabilities, only USB device nodes.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# uhubctl opens /dev/bus/usb/* and writes ports' "disable" files under /sys/bus/usb, so
+# no PrivateDevices= and no ProtectKernelTunables= (it would make /sys read-only).
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+PrivateNetwork=yes
+IPAddressDeny=any
+# libusb uses a netlink socket for hotplug events.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

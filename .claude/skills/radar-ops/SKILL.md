@@ -53,8 +53,11 @@ Full deploy guide: `deploy/raspberry-pi/README.md`. Day to day:
 - Latest hour: `sudo radar-inspect | tail -8` (counts); `--vitals | tail -40` for readings.
 - Space: `sudo du -sh /var/lib/radar-activity/raw && sudo ls /var/lib/radar-activity/raw | wc -l`
   (~2 KB/s, about 180-250 MB a day; 30-day retention).
-- pipeline-monitor `radar` row: one run per UTC hour. `fail`/`NoRadarData` → replug, then
-  `sudo systemctl restart radar-recorder`. `PortNotFound` → USB cable/connector.
+- pipeline-monitor `radar` row: one run per UTC hour. `NoRadarData`/`CommandTimeout`/
+  `CommandFailed` should fix themselves: `radar-usb-reset` power-cycles USB, then the
+  recorder retries. Check it ran: `systemctl status radar-usb-reset --no-pager --lines=0`.
+  Still failing → replug, then `sudo systemctl restart radar-recorder`.
+  `PortNotFound` → USB cable/connector.
 - Change the config: `sudo -e /etc/radar-activity/radar.cfg`, replug, restart the service.
 - Update the code: merge to `main`, then the README's "Updating" steps (git bundle → `scp`
   → `update.sh`). Check `git ls-files -s deploy/raspberry-pi` shows `100755` for

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Power-cycle the USB hub the radar is on: the same as unplugging and replugging it. The
+# lab firmware takes a config only once per power-up, so a frozen radar needs this.
+# Run as root by radar-usb-reset.service when radar-recorder fails (OnFailure=). A
+# manual `sudo systemctl start radar-usb-reset` power-cycles too (no MONITOR_* set).
+# On a Pi 5, all USB ports switch together: anything else on USB drops for a few seconds.
+set -eu
+
+# Started by OnFailure=: act only on the recorder's "needs a power-cycle" exit status
+# (EXIT_NEEDS_POWER_CYCLE in src/radar_activity/recorder.py). A crash because the
+# radar was unplugged, or because of the last power-cycle, needs nothing.
+if [ -n "${MONITOR_EXIT_STATUS-}" ] && [ "$MONITOR_EXIT_STATUS" != 3 ]; then
+  echo "radar-recorder exited with status $MONITOR_EXIT_STATUS: no power-cycle needed"
+  exit 0
+fi
+
+hub=${RADAR_USB_HUB:?set RADAR_USB_HUB in /etc/radar-activity/settings.env}
+echo "power-cycling USB hub $hub"
+uhubctl --location "$hub" --action cycle --delay 5 >/dev/null
+echo "USB hub $hub powered back on"

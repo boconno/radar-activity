@@ -96,6 +96,18 @@ deployed yet. Deploy after pipeline-monitor's `setup.sh` creates the folder; the
 unit gained `--summary-dir` and an optional `ReadWritePaths`. Note: the presence
 TLV's format is from TI's docs, not yet confirmed on the board.
 
+**2026-12-11:** pipeline-monitor showed `radar` failing: the radar had stopped
+streaming while still connected (0 frames an hour; no USB disconnect at the time;
+`get_throttled` 0x0, so not the Pi's power supply). The recorder's resend can't revive
+it, as the firmware takes a config once per power-up. A replug fixed it, and so did
+`sudo uhubctl -l 3 -a cycle -d 5` (uhubctl 2.6.0 installed on the Pi), followed by the
+recorder's own restart. Built the automatic version: `radar record` exits with status 3
+on `NoRadarData`/`ConfigError`, and the recorder unit's `OnFailure=` starts the new
+root-only `radar-usb-reset.service` (power-cycles hub `RADAR_USB_HUB`, at most once per
+10 minutes). Not deployed yet; after deploy check `systemd-analyze security
+radar-usb-reset` and a manual `sudo systemctl start radar-usb-reset`. Open: why the
+radar freezes (3 unexplained USB disconnects 2026-12-06/08 recovered on their own).
+
 **Next (as of 2026-12-06):**
 
 - Check accuracy: pulse for 30 s and breaths for 60 s during a still

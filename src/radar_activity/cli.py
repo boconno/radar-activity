@@ -35,7 +35,12 @@ from radar_activity.cli_config import (
     unknown_commands,
 )
 from radar_activity.duty_cycle import check_duty_cycle
-from radar_activity.recorder import Recorder, RecorderSettings
+from radar_activity.recorder import (
+    EXIT_NEEDS_POWER_CYCLE,
+    Recorder,
+    RecorderSettings,
+    needs_power_cycle,
+)
 from radar_activity.tlv_parser import FRAME_HEADER_LEN
 from radar_activity.tracking import (
     lab_summary_lines,
@@ -161,7 +166,7 @@ def cmd_record(args: argparse.Namespace, open_port: OpenPort) -> int:
         Recorder(settings, open_port).run()
     except Exception as e:
         log.error("stopped: %s: %s", type(e).__name__, e)
-        return 1
+        return EXIT_NEEDS_POWER_CYCLE if needs_power_cycle(e) else 1
     return 0
 
 

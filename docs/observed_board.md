@@ -44,6 +44,10 @@ deliberately not recorded here.
   `-if01-port0` paths. The `ttyUSB` numbers can change after a replug.
 - The board has two USB connectors, and the first one tried showed no USB
   device at all. If `lsusb` shows no CP2105, try the other connector.
+- **Freezes (2026-12-11):** after days of running, the radar stopped sending frames
+  without dropping off USB. Cutting USB power fixed it: by replug, or on the Pi 5 with
+  `uhubctl -l 3` (hub 3 = the radar's USB 2 root hub; hub 4, its USB 3 partner, switches
+  with it). Pi 5 root hubs report per-port power switching (`ppps`).
 
 ## CLI port replies
 
