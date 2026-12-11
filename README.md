@@ -1,7 +1,20 @@
 # radar-activity
 
-Python tools for reading a TI IWR6843AOP radar running TI's out-of-box (OOB)
-demo or TI's Vital Signs With People Tracking lab. It includes:
+Python tools for a small mmWave radar sensor (Texas Instruments IWR6843AOP) that detects
+whether people are in a room, where they are, and roughly their heart and breathing
+rates, all without a camera. A Raspberry Pi records the radar around the clock, and the
+hourly totals ("someone was present 40% of this hour") feed my
+[pipeline-monitor](https://github.com/boconno/pipeline-monitor) dashboard.
+
+The radar streams binary frames over USB. Much of this project is working out that
+format from TI's docs and checking it against the real board, where the docs turned out
+to be wrong in places (see [Checked against the real board](#checked-against-the-real-board)).
+Everything is tested against a fake radar, so the tests need no hardware.
+
+**Built with:** Python, uv, pyserial, pytest, systemd.
+
+It works with TI's out-of-box (OOB) demo firmware or TI's Vital Signs With People
+Tracking lab, and includes:
 
 - a parser for the UART output frames of both
 - decoders for the lab's tracked people, presence flag and vital signs
@@ -21,6 +34,7 @@ uv sync                    # create .venv, install dev tools
 uv run pytest              # run tests
 uv run ruff check .        # lint
 uv run ruff format --check .
+uv run pre-commit install  # gitleaks and lint on every commit
 ```
 
 ## Layout
