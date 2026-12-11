@@ -104,8 +104,12 @@ it, as the firmware takes a config once per power-up. A replug fixed it, and so 
 recorder's own restart. Built the automatic version: `radar record` exits with status 3
 on `NoRadarData`/`ConfigError`, and the recorder unit's `OnFailure=` starts the new
 root-only `radar-usb-reset.service` (power-cycles hub `RADAR_USB_HUB`, at most once per
-10 minutes). Not deployed yet; after deploy check `systemd-analyze security
-radar-usb-reset` and a manual `sudo systemctl start radar-usb-reset`. Open: why the
+10 minutes). **Deployed 2026-12-11** (`8bead3c`; the Pi's clone predated the history
+rewrite, so it took a one-time `fetch` + `reset --hard FETCH_HEAD`). Verified on the Pi:
+`systemd-analyze security` 1.5 OK; a manual start power-cycled USB (disconnect logged)
+and the recorder recovered; killing the recorder started the reset unit via OnFailure=
+(refused by the 10-minute limit, as intended). Not yet seen live: the skip for exit
+statuses other than 3 (tested locally only). Open: why the
 radar freezes (3 unexplained USB disconnects 2026-12-06/08 recovered on their own).
 
 **Next (as of 2026-12-06):**
