@@ -81,13 +81,14 @@ recorder yet (no config). *Safe to paste:* its output.
 Order matters: the `radar` user must exist (step 1), and the folder must exist before
 the recorder starts, or its sandbox can't write there.
 
-1. Add the entry: `sudo -e /etc/pipeline-monitor/pipelines.toml`
-   ```toml
-   [[pipeline]]
-   name = "radar"
-   unit = "radar-recorder.service"
-   user = "radar"
+1. Add the entry. It adds nothing if the entry is already there, and needs no editor
+   (text pasted with a `sudo -e` command can end up typed into the file):
+   ```sh
+   sudo grep -q '^name = "radar"' /etc/pipeline-monitor/pipelines.toml || printf '\n[[pipeline]]\nname = "radar"\nunit = "radar-recorder.service"\nuser = "radar"\n' | sudo tee -a /etc/pipeline-monitor/pipelines.toml >/dev/null
+   sudo grep '^name' /etc/pipeline-monitor/pipelines.toml
+   python3 -c "import tomllib; tomllib.load(open('/etc/pipeline-monitor/pipelines.toml','rb')); print('toml ok')"
    ```
+   *Safe to paste:* the names and `toml ok`.
 2. Re-run pipeline-monitor's `setup.sh` from a fresh clone of its bundle, **without**
    `--key` (see pipeline-monitor's `deploy/raspberry-pi/README.md`).
 
@@ -123,13 +124,12 @@ Joins radar to the data platform ([insights](https://github.com/boconno/insights
 the `radar` user, with no network, in the same private folder as the recorder.
 
 Order matters, as in step 2:
-1. pipeline-monitor entry for the transform, then re-run pipeline-monitor's `setup.sh`
-   (without `--key`) so `/var/lib/pipeline-status/radar-transform` exists:
-   ```toml
-   [[pipeline]]
-   name = "radar-transform"
-   unit = "radar-transform.service"
-   user = "radar"
+1. pipeline-monitor entry for the transform (added the same way as in step 2), then re-run
+   pipeline-monitor's `setup.sh` (without `--key`) so `/var/lib/pipeline-status/radar-transform` exists:
+   ```sh
+   sudo grep -q '^name = "radar-transform"' /etc/pipeline-monitor/pipelines.toml || printf '\n[[pipeline]]\nname = "radar-transform"\nunit = "radar-transform.service"\nuser = "radar"\n' | sudo tee -a /etc/pipeline-monitor/pipelines.toml >/dev/null
+   sudo grep '^name' /etc/pipeline-monitor/pipelines.toml
+   python3 -c "import tomllib; tomllib.load(open('/etc/pipeline-monitor/pipelines.toml','rb')); print('toml ok')"
    ```
 2. The export folder comes from insights' `setup.sh` (its `DOMAINS` list includes radar).
 3. Update this repo (below). setup.sh installs dbt (`--extra transform`), the new units,
