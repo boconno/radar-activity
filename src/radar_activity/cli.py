@@ -133,11 +133,61 @@ def build_parser() -> argparse.ArgumentParser:
         type=lambda v: Path(v) if v else None,  # empty (an unset setting): no summary
         help="pipeline-monitor summary folder (hourly activity totals)",
     )
+    r.add_argument(
+        "--landing-dir",
+        type=lambda v: Path(v) if v else None,
+        help="data platform landing folder (hourly activity counts, see landing.py)",
+    )
     r.add_argument("--cli-port", help="default: found by USB id (CP2105, interface 0)")
     r.add_argument("--data-port", help="default: found by USB id (CP2105, interface 1)")
     r.add_argument("--silence", type=float, default=60.0, help="seconds without data (default 60)")
     r.add_argument("--duration", type=float, help="stop after this many seconds")
+
+    optional = lambda v: Path(v) if v else None  # noqa: E731 - an unset setting: none
+    t = sub.add_parser(
+        "transform",
+        help="build the dbt models and export the platform mart (the daily Pi timer)",
+    )
+    t.add_argument("--landing-dir", type=Path, required=True, help="hourly counts folder")
+    t.add_argument("--database", type=Path, required=True, help="the domain's DuckDB file")
+    t.add_argument("--work-dir", type=Path, required=True, help="dbt's target and log folder")
+    t.add_argument("--export-dir", type=optional, help="data platform export folder")
+    t.add_argument("--status-dir", type=optional, help="pipeline-monitor status folder")
+
+    b = sub.add_parser(
+        "backfill",
+        help="land the hourly counts of past capture files (safe to run again)",
+    )
+    b.add_argument("--raw-dir", type=Path, required=True, help="the recorder's hourly files")
+    b.add_argument("--landing-dir", type=Path, required=True, help="hourly counts folder")
     return p
+
+
+def cmd_transform(args: argparse.Namespace) -> int:
+    from radar_activity.transform import TransformSettings, run
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    return run(
+        TransformSettings(
+            landing_dir=args.landing_dir,
+            database=args.database,
+            work_dir=args.work_dir,
+            export_dir=args.export_dir,
+            status_dir=args.status_dir,
+        )
+    )
+
+
+def cmd_backfill(args: argparse.Namespace) -> int:
+    from radar_activity.landing import backfill
+    from radar_activity.status import utc_now
+
+    if not args.raw_dir.is_dir():
+        print("error: --raw-dir isn't a folder", file=sys.stderr)
+        return 2
+    landed, skipped = backfill(args.raw_dir, args.landing_dir, utc_now())
+    print(f"landed {landed} hours; skipped {skipped} (already landed, or the current hour)")
+    return 0
 
 
 def cmd_record(args: argparse.Namespace, open_port: OpenPort) -> int:
@@ -157,6 +207,7 @@ def cmd_record(args: argparse.Namespace, open_port: OpenPort) -> int:
         retention_days=args.retention_days,
         status_dir=args.status_dir,
         summary_dir=args.summary_dir,
+        landing_dir=args.landing_dir,
         cli_port=args.cli_port,
         data_port=args.data_port,
         silence_seconds=args.silence,
@@ -263,6 +314,10 @@ def main(argv: list[str] | None = None, open_port: OpenPort = open_serial) -> in
         return cmd_inspect(args)
     if args.command == "record":
         return cmd_record(args, open_port)
+    if args.command == "transform":
+        return cmd_transform(args)
+    if args.command == "backfill":
+        return cmd_backfill(args)
     return cmd_capture(args, open_port)
 
 

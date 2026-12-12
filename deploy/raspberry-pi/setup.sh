@@ -44,7 +44,7 @@ echo "== code: owned by root, read-only for the service"
 chown -R root:root "$APP"
 chmod -R go-w "$APP"
 # Python 3.13: the system's if it has it, otherwise a copy uv keeps inside $APP (root-owned).
-(cd "$APP" && UV_PYTHON_INSTALL_DIR="$APP/.python" uv sync --locked --no-dev --python 3.13)
+(cd "$APP" && UV_PYTHON_INSTALL_DIR="$APP/.python" uv sync --locked --no-dev --extra transform --python 3.13)
 
 echo "== settings"
 install -d -o root -g root -m 0755 "$ETC"
@@ -55,6 +55,8 @@ echo "== service"
 install -o root -g root -m 0644 "$HERE/$SERVICE.service" "/etc/systemd/system/$SERVICE.service"
 # Power-cycles the radar's USB hub when it freezes; started only by the recorder's OnFailure=.
 install -o root -g root -m 0644 "$HERE/radar-usb-reset.service" /etc/systemd/system/radar-usb-reset.service
+install -o root -g root -m 0644 "$HERE/radar-transform.service" /etc/systemd/system/radar-transform.service
+install -o root -g root -m 0644 "$HERE/radar-transform.timer" /etc/systemd/system/radar-transform.timer
 systemctl daemon-reload
 if [[ ! -f $ETC/radar.cfg ]]; then
   echo "   $ETC/radar.cfg is missing: copy your config there (README step 3), then run"
@@ -64,6 +66,9 @@ fi
 "$APP/.venv/bin/radar" send-config "$ETC/radar.cfg" --dry-run | tail -1
 systemctl enable "$SERVICE.service"
 systemctl restart "$SERVICE.service"
+echo "== daily transform (dbt build + platform export at 04:15)"
+systemctl enable --now radar-transform.timer
+systemctl list-timers radar-transform.timer --no-pager | head -2
 
 echo "== done"
 systemctl --no-pager --lines=0 status "$SERVICE.service" || true

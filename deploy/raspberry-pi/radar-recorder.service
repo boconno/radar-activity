@@ -20,7 +20,7 @@ Group=radar
 SupplementaryGroups=dialout
 WorkingDirectory=/opt/radar-activity
 EnvironmentFile=/etc/radar-activity/settings.env
-ExecStart=/opt/radar-activity/.venv/bin/radar record --cfg ${RADAR_CFG} --dir ${RADAR_DATA_DIR} --retention-days ${RADAR_RETENTION_DAYS} --status-dir ${RADAR_STATUS_DIR} --summary-dir ${RADAR_SUMMARY_DIR}
+ExecStart=/opt/radar-activity/.venv/bin/radar record --cfg ${RADAR_CFG} --dir ${RADAR_DATA_DIR} --retention-days ${RADAR_RETENTION_DAYS} --status-dir ${RADAR_STATUS_DIR} --summary-dir ${RADAR_SUMMARY_DIR} --landing-dir ${RADAR_LANDING_DIR}
 Restart=on-failure
 RestartSec=120
 

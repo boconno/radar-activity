@@ -1,0 +1,8 @@
+version: 2
+
+models:
+  - name: stg_radar__hours
+    description: The landing rows, one per UTC hour (partial rows of the same hour summed).
+    columns:
+      - name: hour_start_utc
+        data_tests: [unique, not_null]

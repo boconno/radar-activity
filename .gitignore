@@ -15,3 +15,7 @@ __pycache__/
 *.bin
 .pytest_cache/
 .ruff_cache/
+*.parquet
+transform/target/
+transform/logs/
+transform/.user.yml

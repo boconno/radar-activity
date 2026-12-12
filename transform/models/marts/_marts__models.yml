@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: fct_hourly_activity
+    description: >
+      Activity in the room, one row per recorded hour: how many radar frames were
+      recorded and decoded, how many saw someone inside the presence box, and how many
+      people were tracked in total. Counts only: never positions, heights, vital signs or
+      target IDs. Exported as Parquet for the data platform (insights ADR 003).
+    access: public
+    config:
+      contract: {enforced: true}
+    meta:
+      grain: [hour_start_utc]
+      join_keys:
+        activity_date: local calendar date, the same day boundary as amex's spend_date
+    columns:
+      - name: hour_start_utc
+        description: Start of the hour, UTC.
+        data_type: timestamp
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+        meta: {sensitivity: internal}
+      - name: hour_start_local
+        description: Start of the hour in local time (var local_timezone).
+        data_type: timestamp
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: activity_date
+        description: Local calendar date of the hour.
+        data_type: date
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: local_hour
+        description: Local hour of day, 0 to 23.
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments: {values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], quote: false}
+        meta: {sensitivity: internal}
+      - name: frames
+        description: Radar frames recorded in the hour.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: lab_frames
+        description: Frames the vital-signs lab decoded.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: presence_frames
+        description: Lab frames that carried a presence flag.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: present_frames
+        description: Of those, frames with someone inside the presence box.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: target_frames
+        description: People tracked, summed over lab frames (divide by lab_frames for an average).
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}
+      - name: skipped_frames
+        description: Lab frames that didn't decode.
+        data_type: bigint
+        constraints: [{type: not_null}]
+        meta: {sensitivity: internal}

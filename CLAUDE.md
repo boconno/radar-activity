@@ -48,10 +48,32 @@ uv run radar inspect <file.bin>               # offline; reads only that file
 - `src/radar_activity/summary.py`: pipeline-monitor chart totals, per hour: presence
   share and people tracked (never positions or vitals; contract in
   ~/projects/pipeline-monitor/docs/summary-contract.md)
+- `src/radar_activity/landing.py`: hourly activity counts for the data platform (one
+  JSON line per closed hour) and `radar backfill` from the capture files
+- `src/radar_activity/transform.py`: `radar transform`, the daily dbt build of
+  `transform/` and the Parquet export (pipeline-monitor name `radar-transform`)
+- `transform/`: dbt project: staging over the landing files, contract mart
+  `fct_hourly_activity` (see `docs/relationships.md`)
 - `deploy/raspberry-pi/`: the `radar-recorder` service, setup/update scripts,
   `radar-inspect` helper, deploy README (Pi steps run by the user)
 - `src/radar_activity/cli.py`: the `radar` command. `main(argv, open_port=...)`
   lets tests inject fake ports.
+
+## Joining the platform
+
+This repo is a domain of the personal data platform. System decisions live in
+`~/projects/insights/docs/adr/`; use the `data-platform` skill when changing the mart,
+its contract or anything published.
+
+- The mart holds counts only. Never add positions, heights, vital signs or target IDs:
+  they stay in the raw captures.
+- Every mart column carries `meta: {sensitivity: internal|restricted}`; the export
+  refuses an untagged one. A contract change also updates
+  `insights/contracts/radar/` (`tests/test_platform.py` checks they match).
+- Metrics (presence share, people tracked) are defined once in insights' semantic layer,
+  not here.
+- `uv sync` installs dbt for the tests (the `transform` extra); on the Pi, setup.sh
+  installs it with `--extra transform`.
 
 ## Observed on the real board
 

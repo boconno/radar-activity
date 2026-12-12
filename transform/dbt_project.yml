@@ -1,0 +1,30 @@
+name: radar
+version: "1.0.0"
+config-version: 2
+profile: radar
+
+model-paths: ["models"]
+test-paths: ["tests"]
+clean-targets: ["target", "logs"]
+
+vars:
+  # Time zone for local hours and dates (the landing files hold UTC hours).
+  local_timezone: America/New_York
+
+flags:
+  send_anonymous_usage_stats: false
+  version_check: false
+
+models:
+  radar:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+data_tests:
+  radar:
+    # Never copy failing rows into tables; failures report counts only.
+    +store_failures: false

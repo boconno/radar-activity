@@ -35,6 +35,7 @@ from typing import Any, BinaryIO
 from radar_activity.capture import DATA_BAUD, Clock, ReadablePort, _read_chunk
 from radar_activity.cli_config import CLI_BAUD, ConfigError, parse_cfg, send_config
 from radar_activity.duty_cycle import check_duty_cycle
+from radar_activity.landing import append_hour
 from radar_activity.status import Now, StatusFile, utc_now
 from radar_activity.summary import HourActivity, SummaryFile
 from radar_activity.tlv_parser import FrameStream
@@ -83,6 +84,7 @@ class RecorderSettings:
     retention_days: int = 30
     status_dir: Path | None = None
     summary_dir: Path | None = None
+    landing_dir: Path | None = None  # hourly counts for the data platform (landing.py)
     cli_port: str | None = None
     data_port: str | None = None
     probe_seconds: float = 3.0
@@ -203,6 +205,7 @@ class Recorder:
                 failed_step, error_type = "record", NoRadarData.__name__
         self.status.finish_run(t, status, hour.frames, failed_step, error_type)
         self.summary.add_hour(hour.started_at, hour.activity)
+        append_hour(self.settings.landing_dir, hour.started_at, hour.frames, hour.activity)
         log.info("hour %s: %d frames, %d bytes, %s", hour.key, hour.frames, hour.bytes, status)
 
     def _write(self, data: bytes) -> None:
@@ -228,6 +231,8 @@ class Recorder:
     def run(self) -> None:
         s = self.settings
         s.out_dir.mkdir(parents=True, exist_ok=True)
+        if s.landing_dir is not None:
+            s.landing_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         start = self.clock()
         step = "find_ports"
         self._open_hour(self.now())

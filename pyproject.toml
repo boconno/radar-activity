@@ -11,6 +11,14 @@ dependencies = [
     "pyserial>=3.5",
 ]
 
+[project.optional-dependencies]
+# The daily dbt build and platform export (radar transform); the recorder doesn't need it.
+transform = [
+    "dbt-core>=1.11",
+    "dbt-duckdb>=1.11.0",
+    "duckdb>=2.0.0",
+]
+
 [project.scripts]
 radar = "radar_activity.cli:main"
 
@@ -20,6 +28,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "radar-activity[transform]",  # the platform tests run the dbt build
     "pre-commit>=4.7.0",
     "pytest>=8",
     "ruff>=0.8",

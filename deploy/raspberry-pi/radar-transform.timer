@@ -1,0 +1,12 @@
+# Runs radar-transform.service once a day, well away from whoop-pipeline's 09:00 run.
+[Unit]
+Description=radar-activity: daily build and export of the hourly activity mart
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=10min
+# Missed while the Pi was off: run once at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

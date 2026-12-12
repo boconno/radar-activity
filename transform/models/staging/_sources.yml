@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: landing
+    description: >
+      Hourly activity counts appended by the recorder (src/radar_activity/landing.py),
+      one JSON line per closed hour. Counts only: no positions or vital signs.
+    tables:
+      - name: hours
+        config:
+          # Types are set in the staging model (braces here would clash with
+          # dbt-duckdb's own formatting of this string).
+          external_location: >-
+            read_json('{{ env_var("RADAR_LANDING_DIR") }}/hours-*.jsonl',
+              format = 'newline_delimited')

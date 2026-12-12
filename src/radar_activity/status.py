@@ -41,9 +41,18 @@ def iso(t: datetime) -> str:
 class StatusFile:
     """Keeps the last MAX_RUNS runs (newest first) and rewrites the file on each change."""
 
-    def __init__(self, directory: Path | None, now: Now = utc_now):
+    def __init__(
+        self,
+        directory: Path | None,
+        now: Now = utc_now,
+        *,
+        pipeline: str = PIPELINE,
+        expected_interval_hours: int = EXPECTED_INTERVAL_HOURS,
+    ):
         self.directory = directory
         self.now = now
+        self.pipeline = pipeline
+        self.expected_interval_hours = expected_interval_hours
         self.runs: list[dict[str, Any]] = []
         if directory is not None:
             self._load()
@@ -100,9 +109,12 @@ class StatusFile:
         frames: int,
         failed_step: str | None = None,
         error_type: str | None = None,
+        dbt: dict[str, Any] | None = None,
     ) -> None:
         if not self.runs or self.runs[0]["status"] != "running":
             return
+        if dbt is not None:
+            self.runs[0]["dbt"] = dbt
         self.runs[0].update(
             finished_at=max(iso(finished_at), self.runs[0]["started_at"]),
             status=status,
@@ -115,9 +127,9 @@ class StatusFile:
     def document(self) -> dict[str, Any]:
         return {
             "schema_version": SCHEMA_VERSION,
-            "pipeline": PIPELINE,
+            "pipeline": self.pipeline,
             "updated_at": iso(self.now()),
-            "expected_interval_hours": EXPECTED_INTERVAL_HOURS,
+            "expected_interval_hours": self.expected_interval_hours,
             "runs": self.runs,
         }
 

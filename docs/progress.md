@@ -23,6 +23,14 @@ to-do list. Update both at the end of each session.
   detected**. The OOB demo only outputs raw points and the seat was at the
   edge of the field of view. Detecting a seated person there is a must.
 
+**Data platform (built 2026-12-12, not deployed)**
+
+- The recorder lands each hour's activity counts (`landing.py`); `radar backfill` lands
+  past hours from the captures; `radar-transform.timer` builds the dbt mart
+  `fct_hourly_activity` daily at 04:15 and exports it as Parquet for the platform
+  (`docs/relationships.md`). Deploy steps: `deploy/raspberry-pi/README.md`, step 5,
+  together with insights' radar metrics (its plan step 9).
+
 ## Next steps
 
 1. **Build a stable mount** for the board: 1-1.5 m high, 0-15° down tilt,

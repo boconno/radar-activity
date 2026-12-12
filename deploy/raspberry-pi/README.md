@@ -115,6 +115,50 @@ first full hour ends. `radar-inspect` without options prints counts only.
 `sudo radar-inspect --vitals | tail` shows heart and breathing rates: health data, read
 it yourself.
 
+## 5. Data platform: daily transform and backfill (Pi, once)
+
+Joins radar to the data platform ([insights](https://github.com/boconno/insights)):
+`radar-transform.timer` builds the hourly activity mart at 04:15 and exports it to
+`/var/lib/platform-export/radar` (counts only; see `docs/relationships.md`). It runs as
+the `radar` user, with no network, in the same private folder as the recorder.
+
+Order matters, as in step 2:
+1. pipeline-monitor entry for the transform, then re-run pipeline-monitor's `setup.sh`
+   (without `--key`) so `/var/lib/pipeline-status/radar-transform` exists:
+   ```toml
+   [[pipeline]]
+   name = "radar-transform"
+   unit = "radar-transform.service"
+   user = "radar"
+   ```
+2. The export folder comes from insights' `setup.sh` (its `DOMAINS` list includes radar).
+3. Update this repo (below). setup.sh installs dbt (`--extra transform`), the new units,
+   restarts the recorder with `--landing-dir`, and enables the timer.
+4. Land the past hours from the capture files still on disk (up to 30 days; this reads
+   them, so it can take a while; counts only are written):
+   ```sh
+   sudo systemd-run --uid=radar --gid=radar --wait --pipe --nice=15 \
+     -p MemoryMax=300M -p ProtectSystem=strict -p ReadWritePaths=/var/lib/radar-activity -p PrivateNetwork=yes \
+     /opt/radar-activity/.venv/bin/radar backfill \
+     --raw-dir /var/lib/radar-activity/raw --landing-dir /var/lib/radar-activity/landing
+   ```
+   *Safe to paste:* the last line (`landed N hours; skipped M`).
+5. Run the first build now instead of waiting for 04:15:
+   ```sh
+   sudo systemctl start radar-transform.service
+   systemctl status radar-transform --no-pager --lines=0
+   sudo ls -l /var/lib/platform-export/radar
+   sudo -u monitor pipelines
+   ```
+   *Safe to paste:* all of it (states, file names, sizes, counts).
+
+Checks:
+```sh
+sudo systemd-analyze verify /etc/systemd/system/radar-transform.service
+systemd-analyze security radar-transform --no-pager | tail -1
+systemctl list-timers radar-transform.timer --no-pager
+```
+
 ## Updating (Mac, then Pi)
 
 Merge to `main` first, then:

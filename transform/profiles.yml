@@ -1,0 +1,9 @@
+# No secrets here: `radar transform` sets RADAR_DUCKDB_PATH (the domain's own DuckDB,
+# written only by this pipeline: insights ADR 001).
+radar:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('RADAR_DUCKDB_PATH') }}"
+      threads: 1
