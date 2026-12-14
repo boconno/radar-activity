@@ -127,7 +127,7 @@ Order matters, as in step 2:
 1. pipeline-monitor entry for the transform (added the same way as in step 2), then re-run
    pipeline-monitor's `setup.sh` (without `--key`) so `/var/lib/pipeline-status/radar-transform` exists:
    ```sh
-   sudo grep -q '^name = "radar-transform"' /etc/pipeline-monitor/pipelines.toml || printf '\n[[pipeline]]\nname = "radar-transform"\nunit = "radar-transform.service"\nuser = "radar"\n' | sudo tee -a /etc/pipeline-monitor/pipelines.toml >/dev/null
+   sudo grep -q '^name = "radar-transform"' /etc/pipeline-monitor/pipelines.toml || printf '\n[[pipeline]]\nname = "radar-transform"\nunit = "radar-transform.service"\nuser = "radar"\ntimer = "radar-transform.timer"\n' | sudo tee -a /etc/pipeline-monitor/pipelines.toml >/dev/null
    sudo grep '^name' /etc/pipeline-monitor/pipelines.toml
    python3 -c "import tomllib; tomllib.load(open('/etc/pipeline-monitor/pipelines.toml','rb')); print('toml ok')"
    ```
